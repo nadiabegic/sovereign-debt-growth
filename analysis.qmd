@@ -1,0 +1,2430 @@
+---
+title: '**Sovereign Debt, Growth, and the Perils of Aggregation**'
+jupyter: python3
+self-contained: true
+---
+
+
+----------------------------------------------------------
+
+### All Robust Economies are Alike, Every High-Debt Economy is Indebted in Its Own Way: Re-evaluating Growth Thresholds. 
+
+**Group 2:** Sovereign debt, growth, and the perils of aggregation.
+
+**Candidate Numbers:** 59136, 59357, 69464, 72408, X
+
+
+## **Abstract**
+
+The global rise in government debt has intensified scrutiny over its long-term impact on economic growth. While high debt levels are widely correlated with lower growth, the existence of a specific debt threshold remains highly contested - a debate popularised by Reinhart and Rogoff’s (2010) finding that countries with 90% public debt-to-GDP ratio experience severe economic slowdowns. This study employs machine learning methods to investigate how data processing strategies influence these threshold findings, demonstrating the extent to which empirical conclusions depend on methodological choices.
+
+## **Introduction**
+
+When making policy decisions, governments may take for granted that the outputs of empirical economics are infallible - data, if reliably sourced, ought to be a strong reflection of reality. This is how, in *The Path to Prosperity* (Ryan, 2012), the U.S. Representative Paul Ryan (the Republican Chairman of the House Budget Committee), justified austerity by invoking Growth in a Time of Debt (Reinhart and Rogoff, 2010) to restore growth and avoid a debt crisis due to the alleged 'cliff-like' decline of economic growth after gross debt reaches 90% of GDP (Ryan, 2012, pp. 75-85; Herndon, Ash and Pollin, 2014). This budget resolution passed through the House of Representatives, though the Senate Majority Leader (Democrat Harry Reid) declined to bring it to the floor. Despite this, *The Path to Prosperity* brought the alleged 90% debt cliff and the broader concern of the impact of debt on growth to the forefront of economic policy debate (Borwein and Bailey, 2013).
+
+Yet, it was later discovered by Herndon et al (2014) that Reinhart and Rogoff made several key errors both in judgement and in calculation. While they found that gross debt still negatively correlates with economic growth, this relationship does not support as significant a response as the cliff did. 
+
+This raises the question, what other modelling decisions impact the observed relationship between gross debt and economic growth, under what macroeconomic conditions do these relationships hold, and what does this mean for empirical economics?
+Therefore, this report addresses the following research question:
+
+**What conclusions about the relationship between public debt and economic growth depend on aggregation choices, sample restrictions, and weighting schemes?**
+
+## **Literature Review**
+
+Reinhart and Rogoff's (2010) study attempts to prove a relationship between gross public debt and real GDP growth across a panel of advanced and emerging economies. They report a nonlinear pattern: median growth declines by approximately one percentage point once the debt-to-GDP ratio exceeds 90 per cent, while external debt above 60 per cent of GDP is associated with a fall in annual growth of roughly two percentage points, with the adverse effect intensifying at higher debt levels.
+
+These findings were subsequently challenged by Herndon, Ash and Pollin (2014), or HAP, whose replication identified two errors. Firstly, they accidentally omitted Australia, Austria, Belgium, Canada, and Denmark from the high-debt growth averages. Secondly, they omitted data from 1946 to 1949 for New Zealand because it had a different source, all of which contradicted the debt cliff concept. This omission may not have been so influential if not for their weighting decision - instead of weighting by country-year pair, they weighted average data for every country equally. This meant that the single datapoint that they kept for New Zealand (-7.6% growth) was weighted equally to the nineteen years of high-debt data for the UK, sharply bringing down the average. They also omitted other post-war data, much of which contradicted their thesis (Herndon, Ash and Pollin, 2014). R&R (2013) later responded by stating that ommissions were due to inconsistencies in measurement strategies in some countries, including Spain. They also stated that applying significant weight to the median estimates improved by removing outliers, thereby eliminating concerns over periods of crises.
+
+While the first issue is an error of omission, the second must be addressed for macroeconomic analysis. Instead of R&R's country-average, HAP advocates for a country-year weighting scheme, where each country-year observation enters the final average as a single unit on equal basis. This procedure attenuates the influence of short, atypical national episodes and yields a substantially weaker estimated relationship between high debt and growth than that originally reported (HAP, 2014). To add, Egert (2015) finds no evidence of threshold, where the negative correlation between debt and GDP can be observed as low as 20% of GDP.
+
+In turn, the centre of R&R debate is on the data processing strategy and there are multiple elements in the processing. One is sampling: research findings can be influenced by decisions from country groups and time periods. Second is aggregation, which involves the process of combining individual data points, for us that can be annual growth rates for specific countries, into collective statistics to identify general trends. Lastly, there are decisions on weighting, which determines how much influence individual country experiences have on a calculated average.
+
+To observe how these processing strategies affect research outcome, we can employ ML methods. Varian (2014) appeals to the use of  Random Forests method to identify which features are most significant by measuring contribution to prediction accuracy. Rafie and Lekhal (2024) use machine learning to assess sovereign external debt sustainabiltiy in 22 middle-income countries. By using classifiers alongside econometric methods, they capture the non-linear relationships between various economic and fiscal indicators - such as exchange rates, inflation, and GDP growth - and their impact on debt sustainability. 
+
+## **Data Collection and Preprocessing**
+
+**Import relevant libraries:**
+
+```{python}
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+import missingno as msno
+from econml.dml import LinearDML
+from sklearn.tree import plot_tree
+from sklearn.metrics import (
+    mean_squared_error, mean_absolute_error, r2_score
+)
+from sklearn.pipeline import Pipeline
+from sklearn.experimental import enable_iterative_imputer
+from sklearn.impute import IterativeImputer
+from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
+from sklearn.tree import DecisionTreeRegressor
+from sklearn.tree import plot_tree
+from sklearn.model_selection import TimeSeriesSplit
+from sklearn.multioutput import MultiOutputRegressor
+from sklearn.ensemble import RandomForestRegressor
+from pygam import LinearGAM, s
+import warnings
+warnings.filterwarnings("ignore")
+from statsmodels.nonparametric.smoothers_lowess import lowess
+from pathlib import Path
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import seaborn as sns
+from scipy.cluster.hierarchy import dendrogram, linkage
+from sklearn.cluster import AgglomerativeClustering, KMeans
+from sklearn.decomposition import PCA
+from sklearn.impute import SimpleImputer
+from sklearn.metrics import adjusted_rand_score, calinski_harabasz_score, silhouette_score
+from sklearn.preprocessing import StandardScaler
+from matplotlib.colors import LinearSegmentedColormap
+
+sns.set_theme(style="whitegrid", context="talk")
+pd.set_option("display.max_columns", None)
+pd.set_option("display.float_format", lambda x: f"{x:,.3f}")
+
+# Wong palette for colorblind-friendly visualisation
+wong_black   = "#000000"
+wong_skyblue = "#56B4E9"
+wong_yellow  = "#F0E442"
+wong_blue    = "#0072B2"
+wong_red     = "#D55E00"
+wong_green   = "#009E73"
+
+wong_rg_cmap = LinearSegmentedColormap.from_list(
+    "wong_rg", [wong_red, wong_yellow, wong_green]
+)
+```
+
+Our primary dataset is the IMF World Economic Outlook (April 2025), which provides macroeconomic indicators for 196 countries from 1980 to 2024. Reinhart and Rogoff's original analysis covered 44 countries from approximately 1800 to 2009. While we sacrifice historical depth, we gain substantially broader country coverage and fifteen years of post-crisis data that Reinhart and Rogoff could not observe. This trade-off is itself an analytical choice, and our results reflect the modern macroeconomic environment rather than centuries of heterogeneous monetary regimes.
+
+We extract GDP growth and general government gross debt as a percentage of GDP as our core variables, supplemented by controls including inflation, unemployment, GDP per capita, government finances, trade, and investment. We classify countries as Advanced or Emerging/Developing using the IMF's standard grouping, and bin debt-to-GDP ratios into the four categories used by Reinhart and Rogoff (2010).
+
+```{python}
+# Load WEO data (tab-delimited, UTF-16LE encoded despite .xls extension)
+raw = pd.read_csv("data/weoapr2025all.xls", sep="\t", encoding="utf-16le")
+year_cols = [c for c in raw.columns if c.isdigit()]
+
+# WEO indicator codes mapped to readable names
+ALL_VARS = {
+    "NGDP_RPCH": "gdp_growth",             # GDP growth (annual %)
+    "GGXWDG_NGDP": "debt_gdp",             # General govt gross debt (% GDP)
+    "NGDPDPC": "gdp_per_capita_usd",        # GDP per capita (current USD)
+    "PCPIPCH": "inflation",                  # Inflation (%)
+    "LUR": "unemployment",                   # Unemployment rate (%)
+    "BCA_NGDPD": "current_account_gdp",      # Current account (% GDP)
+    "GGX_NGDP": "govt_expenditure_gdp",      # Govt expenditure (% GDP)
+    "GGR_NGDP": "govt_revenue_gdp",          # Govt revenue (% GDP)
+    "GGXCNL_NGDP": "govt_net_lending_gdp",   # Govt net lending (% GDP)
+    "NID_NGDP": "investment_gdp",            # Total investment (% GDP)
+    "TX_RPCH": "export_growth",              # Export volume growth (%)
+    "TM_RPCH": "import_growth",              # Import volume growth (%)
+    "LP": "population",                       # Population (millions)
+}
+
+# Reshape each indicator from wide to long and merge
+frames = []
+for weo_code, col_name in ALL_VARS.items():
+    subset = raw[raw["WEO Subject Code"] == weo_code][["ISO", "Country"] + year_cols]
+    melted = subset.melt(id_vars=["ISO", "Country"], var_name="year", value_name=col_name)
+    melted["year"] = melted["year"].astype(int)
+    melted[col_name] = melted[col_name].replace(["--", "n/a", ""], np.nan)
+    melted[col_name] = pd.to_numeric(melted[col_name].astype(str).str.replace(",", ""), errors="coerce")
+    frames.append(melted.set_index(["ISO", "Country", "year"]))
+
+df = frames[0]
+for f in frames[1:]:
+    df = df.join(f, how="outer")
+df = df.reset_index()
+
+# Drop IMF projections (2025-2030), keep only observed data
+df = df[df["year"] <= 2024]
+
+# IMF Advanced Economies classification
+ADVANCED = [
+    "AUS","AUT","BEL","CAN","CYP","CZE","DNK","EST","FIN","FRA",
+    "DEU","GRC","HKG","ISL","IRL","ISR","ITA","JPN","KOR","LVA",
+    "LTU","LUX","MAC","MLT","NLD","NZL","NOR","PRT","PRI","SMR",
+    "SGP","SVK","SVN","ESP","SWE","CHE","TWN","GBR","USA","AND",
+]
+df["income_group"] = np.where(df["ISO"].isin(ADVANCED), "Advanced", "Emerging/Developing")
+
+# Reinhart-Rogoff debt bins
+df["debt_bin"] = pd.cut(df["debt_gdp"], bins=[0, 30, 60, 90, float("inf")],
+                        labels=["0-30%", "30-60%", "60-90%", "90%+"])
+
+# Derived: year-on-year debt change
+df = df.sort_values(["ISO", "year"])
+df["debt_change"] = df.groupby("ISO")["debt_gdp"].diff()
+
+df.to_csv("data/clean_debt_growth.csv", index=False)
+df.shape
+```
+
+```{python}
+imf = pd.read_csv('data/clean_debt_growth.csv')
+```
+
+Target variables of interest are GDP growth and debt-GDP ratio, drop observations that do not contain values for these two variables to avoid breaking logic of supervised learning and prediction
+
+```{python}
+imf_modelling = imf.dropna(subset=["gdp_growth", "debt_gdp"]).copy()
+```
+
+#### **WDI data on firm investments and crowding out:**
+
+The crowding-out theory posits that government borrowing displaces private sector investment, thereby impeding economic growth. This dynamic is empirically supported by Islam and Nguyen (2024), who demonstrate a negative correlation between sovereign debt and private investment in developing economies, making it a highly relevant empirical addition for our model. Where Islam and Nguyen utilised World Bank data on firm-level fixed asset purchases as a proxy for private investment, we adopt a comparable macroeconomic measure: Gross Fixed Capital Formation (GFCF). GFCF captures the net acquisition of fixed assets and value-enhancing expenditures on non-produced assets within an accounting period. For our analysis, this variable is expressed as the annual percentage change.
+
+```{python}
+# Load raw data, skiprows=4 because the first 4 rows of World Bank CSVs contain header metadata
+gfcf = pd.read_csv('data/Gross_fixed_capital_formation.csv', skiprows=4)
+
+id_vars = ['Country Name', 'Country Code']
+year_cols = [col for col in gfcf.columns if str(col).isnumeric()]
+
+# Keep only the necessary columns and melt the dataframe
+df_subset = gfcf[id_vars + year_cols]
+df_melted = df_subset.melt(id_vars=id_vars, value_vars=year_cols, 
+                           var_name='Year', value_name='Gross fixed capital formation (% of GDP)')
+```
+
+We merge the `gfcf` dataset with `merged` to create our own dataset.
+
+```{python}
+# Drop the junk column and melt to long format
+gfcf_long = (
+    gfcf.drop(columns=['Unnamed: 70'])
+        .melt(
+            id_vars=['Country Name', 'Country Code', 'Indicator Name', 'Indicator Code'],
+            var_name='year',
+            value_name='Gross fixed capital formation (% of GDP)'
+        )
+)
+
+# Clean up: year to int, keep only the columns we need, rename to match imf
+gfcf_long['year'] = pd.to_numeric(gfcf_long['year'], errors='coerce')
+gfcf_long = gfcf_long.dropna(subset=['year'])
+gfcf_long['year'] = gfcf_long['year'].astype(int)
+
+gfcf_slim = gfcf_long[['Country Code', 'year', 'Gross fixed capital formation (% of GDP)']].rename(
+    columns={'Country Code': 'ISO'}
+)
+
+# Merge onto imf_modelling
+merged = imf_modelling.merge(gfcf_slim, on=['ISO', 'year'], how='left')
+merged = merged.rename(columns={'Gross fixed capital formation (% of GDP)': 'gfcf_gdp'})
+
+# Print output
+print(f"imf rows: {len(imf_modelling)}, merged rows: {len(merged)}")
+print(f"GFCF coverage: {merged['gfcf_gdp'].notna().mean():.1%}")
+```
+
+```{python}
+merged.to_csv("data/final_clean_dataset.csv", index=False)
+```
+
+```{python}
+merged = pd.read_csv("data/final_clean_dataset.csv")
+```
+
+```{python}
+missing_count = merged[merged.columns].isnull().sum()
+missing_pct = (merged[merged.columns].isnull().mean() * 100).round(2)
+
+missing_report = pd.DataFrame({
+    "Missing Count": missing_count,
+    "Percentage (%)": missing_pct
+})
+
+print(missing_report.sort_values(by="Percentage (%)", ascending=False))
+```
+
+## **Exploratory Data Analysis**
+
+Before analysing the debt-growth relationship, we examine the structure and coverage of our dataset. Understanding where data is missing and how observations are distributed across countries, time periods, and debt levels is essential since these patterns directly shape the sampling decisions we investigate later.
+
+### **Examining Missingness:**
+
+```{python}
+missing_count = merged[merged.columns].isnull().sum()
+missing_pct = (merged[merged.columns].isnull().mean() * 100).round(2)
+
+missing_report = pd.DataFrame({
+    "Missing Count": missing_count,
+    "Percentage (%)": missing_pct
+})
+
+print(missing_report.sort_values(by="Percentage (%)", ascending=False))
+```
+
+```{python}
+msno.matrix(merged.sort_values(["income_group", "year"]), figsize=(12, 6))
+plt.title("Missingness is concentrated in emerging economies")
+plt.show()
+```
+
+The missingness matrix reveals a clear structural pattern: advanced economies (top) report nearly all variables consistently, while emerging and developing economies (bottom) have substantial gaps, particularly in unemployment, government expenditure, and government revenue. This means that any analysis using the full panel is implicitly weighted toward advanced economies, since dropping incomplete rows disproportionately removes emerging economies.
+
+```{python}
+# Sort by year so x-axis is chronological
+merged_sorted = merged.sort_values('year').reset_index(drop=True)
+
+missing_cols = [col for col in merged_sorted.columns if merged_sorted[col].isna().any()]
+
+fig, ax = plt.subplots(figsize=(14, 4))
+sns.heatmap(
+    merged_sorted[missing_cols].isna().T,
+    cmap=["grey", "black"],
+    cbar=False,
+    ax=ax
+)
+
+decade_starts = [1990, 2000, 2010, 2020]
+for year in decade_starts:
+    pos = merged_sorted[merged_sorted['year'] == year].index[0]
+    ax.axvline(x=pos, color='red', linewidth=1.5, linestyle='--')
+    ax.text(pos, -1.3, str(year), color='red', fontsize=11,
+            ha='center', va='top')
+
+ax.set_xlabel("Observation index (sorted by year)")
+ax.set_ylabel("Variables")
+plt.suptitle("Missingness varies by country and variable — coverage improves after 2000", y=0.96, fontsize=14)
+plt.tight_layout()
+plt.show()
+```
+
+The missingness heatmap reveals some patterns that directly inform our modelling decisions.
+
+First, unemployment is clearly the most persistently sparse variable across the entire sample period. Unlike other variables, its missingness does not improve meaningfully over time; the black bars remain dense and consistent from the 1990 to 2020 decades, visible as a persistently sparse row throughout the observation index. This will reinforce our later decision to exclude the variable from our model. Second, most other variables show relatively scattered and modest missingness throughout the sample. The variables government expenditure, revenue, and net lending GDP show some clustering of missing values in the earlier period before 1990, but this does not appear to be dramatic. Most other variables show relatively scattered and intermittent missingness throughout the sample with some correlation amongst missing predictors, consistent with a Missing At Random (MAR) mechanism. The most plausible explanation is that missingness reflects differences in national statistical ability rather than the underlying values themselves. Lower-income countries with less developed statistical infrastructure are less likely to consistently report variables such as government expenditure, revenue, and investment GDP. Since the probability of missingness depends on observable country characteristics such as income level rather than on the unobserved values themselves, MAR is the most defensible assumption here. Under MAR, listwise deletion i.e. dropping rows where our core variables are missing will not introduce systematic bias provided we acknowledge that our effective sample skews toward countries with stronger reporting capacity, which tend to be wealthier and more institutionally developed
+
+Under MAR, dropping rows can bias results since missingness is systematically related to country characteristics as wealthier, better-documented economies are more likely to appear in the complete-case sample. This means our effective sample skews toward higher-income countries with stronger statistical capacity, which is itself a form of sample selection that we must acknowledge as an aggregation choice and is an analytically meaningful feature of our dataset.
+
+The `gfcf` indicator has total missingness sparse across time and standing at 19.2%. This presents a possibility of MNAR, where missingness depends on the level of development for the country.
+
+```{python}
+cols = ['gfcf_gdp', 'investment_gdp', 'unemployment', 'current_account_gdp',
+        'export_growth', 'import_growth', 'govt_net_lending_gdp',
+        'govt_expenditure_gdp', 'inflation', 'debt_change']
+
+miss = merged[cols].isna().astype(int)
+corr = miss.corr()
+
+fig, ax = plt.subplots(figsize=(9, 7))
+sns.heatmap(corr, annot=True, fmt='.2f', cmap='RdBu_r', center=0,
+            vmin=-1, vmax=1, square=True,
+            cbar_kws={'label': 'Corr of missingness'},
+            annot_kws={'size': 9}, ax=ax)
+ax.set_title('Correlation of missingness indicators (1 = missing, 0 = present)')
+plt.xticks(rotation=45, ha='right')
+plt.yticks(rotation=0)
+plt.tight_layout()
+plt.show()
+```
+
+`gfcf_gdp` missingness has moderate positive correlation (0.27–0.34) with `investment_gdp`, `unemployment`, `current_account_gdp`, `export_growth`, and `import_growth`. That cluster makes sense — they're all included in balance-of-payments / national accounts series that tend to be reported (or not reported) together by the same statistical agency. The implication is that gfcf_gdp is likely to be missing more often in (a) emerging/developing economies, where they lack investment, and (b) country-years where the broader macroeconomic statistical apparatus is weak, following similar pattern as most other variables before. In turn, with similar reason as before, dropping these rows will be misleading so we retain them.
+
+#### **Coverage over Time:**
+
+Coverage is thin in the 1980s (fewer than 30 countries) and expands rapidly through the 1990s, reaching near-complete coverage from 2000 onward. Results that include the 1980s are therefore dominated by the handful of countries, mostly advanced economies, that reported debt data early.
+
+```{python}
+fig, ax = plt.subplots(figsize=(10, 4))
+yearly = merged.groupby("year")["Country"].nunique()
+ax.plot(yearly.index, yearly.values, color="steelblue", linewidth=2)
+ax.fill_between(yearly.index, yearly.values, alpha=0.2, color="steelblue")
+ax.set_ylabel("Countries with both debt and growth data")
+ax.set_xlabel("Year")
+ax.set_title("Data coverage improves over time")
+plt.tight_layout()
+plt.show()
+```
+
+We will impute missing values as imputation is unbiased under MAR, and no variable is missing to a degree that using it is unjustifiable (unemployment has the most missingness but still has under 50% missingness).
+
+### **Distribution of Core Variables:**
+
+```{python}
+fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+
+axes[0].hist(merged["debt_gdp"], bins=50, color="steelblue", edgecolor="white")
+axes[0].set_xlabel("Debt-to-GDP (%)")
+axes[0].set_ylabel("Count")
+axes[0].set_title("Most observations fall below the R/R 90% threshold")
+axes[0].axvline(x=90, color="red", linestyle="--", alpha=0.7, label="R/R 90% threshold")
+axes[0].legend()
+
+axes[1].hist(merged["gdp_growth"], bins=50, color="coral", edgecolor="white")
+axes[1].set_xlabel("GDP growth (%)")
+axes[1].set_ylabel("Count")
+axes[1].set_title("GDP growth is roughly symmetric with extreme negative outliers")
+
+plt.tight_layout()
+plt.show()
+```
+
+Debt-to-GDP is right-skewed, with most observations below 100% but a long tail extending past 200% (driven primarily by Japan and a few crisis-hit economies). GDP growth is roughly symmetric around 3–4%, with notable negative outliers corresponding to financial crises and economic collapses. The red line marks R/R's 90% threshold. Relatively few observations fall above it, which means the 90%+ bin is sensitive to the inclusion or exclusion of individual countries.
+
+### **Which countries are in the 90%+ debt bin?**
+
+```{python}
+high_debt = merged[merged["debt_bin"] == "90%+"]
+top_contributors = high_debt.groupby("Country").size().sort_values(ascending=False).head(15)
+
+fig, ax = plt.subplots(figsize=(10, 4))
+top_contributors.plot(kind="barh", ax=ax, color="steelblue")
+ax.set_xlabel("Number of years above 90% debt-to-GDP")
+ax.set_title("Countries contributing most observations to the 90%+ bin")
+ax.invert_yaxis()
+plt.tight_layout()
+plt.show()
+```
+
+The 90%+ bin is dominated by a small number of countries. Japan alone contributes a large share of observations. This concentration means that the average growth rate in the high-debt bin is heavily influenced by the economic trajectory of just a few countries, making it sensitive to their inclusion or exclusion.
+
+### **Baseline: Growth by Debt Bin**
+
+```{python}
+baseline = merged.groupby("debt_bin", observed=True)["gdp_growth"].agg(
+    ["count", "mean", "median", "std"]
+).round(2)
+baseline
+```
+
+Using our full sample, mean growth in the 90%+ bin is positive, not negative as Reinhart and Rogoff reported. This divergence reflects differences in time coverage, country composition, and data source, illustrating that even the baseline result is contingent on the dataset used. The following sections investigate how sensitive this result is to specific analytical choices within our data.
+
+### **Sensitivity Analysis: Sample Restrictions**
+
+We now systematically vary who is included in the sample and examine how the debt-growth relationship changes. Each restriction represents a defensible analytical choice that a researcher might make and each produces a different picture of the relationship between debt and growth.
+
+### **Advanced vs. Emerging/Developing Economies:**
+
+The IMF classifies countries as Advanced or Emerging/Developing. Pooling them assumes the debt-growth relationship operates identically across very different economic contexts. We test this assumption by running the analysis separately for each group.
+
+```{python}
+fig, axes = plt.subplots(1, 2, figsize=(12, 5), sharey=True)
+
+for ax, (label, subset) in zip(axes, merged.groupby("income_group")):
+    stats = subset.groupby("debt_bin", observed=True)["gdp_growth"].agg(["mean", "median", "count"])
+    x = range(len(stats))
+    ax.bar([i - 0.15 for i in x], stats["mean"], 0.3, label="Mean", color="steelblue")
+    ax.bar([i + 0.15 for i in x], stats["median"], 0.3, label="Median", color="coral")
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(stats.index)
+    ax.set_title(f"{label} (n={len(subset)})")
+    ax.set_ylabel("GDP Growth (%)")
+    ax.legend()
+    ax.axhline(y=0, color="black", linewidth=0.5, linestyle="--")
+    for i, c in enumerate(stats["count"]):
+        ax.text(i, -0.8, f"n={c}", ha="center", fontsize=8, color="gray")
+
+fig.suptitle("Emerging economies grow faster at every debt level", fontsize=13, fontweight="bold")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+print("Advanced economies:")
+print(merged[merged["income_group"] == "Advanced"].groupby("debt_bin", observed=True)["gdp_growth"].agg(["count", "mean", "median"]).round(2))
+print("\nEmerging/Developing economies:")
+print(merged[merged["income_group"] == "Emerging/Developing"].groupby("debt_bin", observed=True)["gdp_growth"].agg(["count", "mean", "median"]).round(2))
+```
+
+Emerging economies grow faster at every debt level. Pooling them with advanced economies inflates growth in the lower debt bins, where emerging economies are overrepresented, and obscures how differently the two groups experience high debt. The choice to pool or separate is not neutral; it shapes the apparent relationship.
+
+### **Pre-2008 vs Post-2008:**
+
+The 2008 financial crisis represents a structural break. Many advanced economies entered the crisis with moderate debt that then surged, while simultaneously experiencing sharp growth contractions. Including or excluding the crisis period fundamentally changes the data landscape.
+
+```{python}
+pre = merged[merged["year"] < 2008]
+post = merged[merged["year"] >= 2008]
+
+fig, axes = plt.subplots(1, 2, figsize=(12, 5), sharey=True)
+
+for ax, (label, subset) in zip(axes, [("Pre-2008", pre), ("Post-2008", post)]):
+    stats = subset.groupby("debt_bin", observed=True)["gdp_growth"].agg(["mean", "median", "count"])
+    x = range(len(stats))
+    ax.bar([i - 0.15 for i in x], stats["mean"], 0.3, label="Mean", color="steelblue")
+    ax.bar([i + 0.15 for i in x], stats["median"], 0.3, label="Median", color="coral")
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(stats.index)
+    ax.set_title(f"{label} (n={len(subset)})")
+    ax.set_ylabel("GDP Growth (%)")
+    ax.legend()
+    ax.axhline(y=0, color="black", linewidth=0.5, linestyle="--")
+    for i, c in enumerate(stats["count"]):
+        ax.text(i, -0.8, f"n={c}", ha="center", fontsize=8, color="gray")
+
+fig.suptitle("The debt-growth relationship steepens after 2008", fontsize=13, fontweight="bold")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+print("Pre-2008:")
+print(pre.groupby("debt_bin", observed=True)["gdp_growth"].agg(["count", "mean", "median"]).round(2))
+print("\nPost-2008:")
+print(post.groupby("debt_bin", observed=True)["gdp_growth"].agg(["count", "mean", "median"]).round(2))
+```
+
+The time period restriction produces the most dramatic shift. Before 2008, growth in the 90%+ bin was relatively strong. After 2008, it drops substantially. This raises a fundamental identification problem: the post-crisis period features both high debt and low growth, but the crisis itself, not the debt level, may be the common cause. The choice of time window is not a technical detail and it determines whether high debt appears benign or damaging.
+
+### **Minimum Data Completeness:**
+
+Countries with only a few years of data can disproportionately influence results, particularly in the extreme debt bins. We test the effect of requiring a minimum number of observed years per country.
+
+```{python}
+country_years = merged.groupby("Country").size()
+
+fig, axes = plt.subplots(1, 3, figsize=(15, 5), sharey=True)
+
+for ax, min_years in zip(axes, [1, 15, 30]):
+    keep = country_years[country_years >= min_years].index
+    subset = imf_modelling[imf_modelling["Country"].isin(keep)]
+    stats = subset.groupby("debt_bin", observed=True)["gdp_growth"].agg(["mean", "median", "count"])
+    x = range(len(stats))
+    ax.bar([i - 0.15 for i in x], stats["mean"], 0.3, label="Mean", color="steelblue")
+    ax.bar([i + 0.15 for i in x], stats["median"], 0.3, label="Median", color="coral")
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(stats.index)
+    n_countries = subset["Country"].nunique()
+    ax.set_title(f"Min {min_years} years ({n_countries} countries)")
+    ax.set_ylabel("GDP Growth (%)")
+    ax.legend()
+    ax.axhline(y=0, color="black", linewidth=0.5, linestyle="--")
+
+fig.suptitle("Stricter completeness requirements shift the sample toward advanced economies", fontsize=13, fontweight="bold")
+plt.tight_layout()
+plt.show()
+```
+
+Requiring more complete data progressively narrows the sample toward countries with longer reporting histories which are predominantly advanced economies. The debt-growth relationship shifts as the sample composition changes, illustrating that data completeness requirements are not neutral filters.
+
+### **Excluding extreme Growth Outliers:**
+
+Some country-years feature extreme GDP swings driven by wars, financial collapses, or commodity booms. We examine whether these outliers drive the aggregate results by trimming at the 1st and 99th percentiles of GDP growth.
+
+```{python}
+p1, p99 = merged["gdp_growth"].quantile(0.01), merged["gdp_growth"].quantile(0.99)
+trimmed = merged[(merged["gdp_growth"] >= p1) & (merged["gdp_growth"] <= p99)]
+
+fig, axes = plt.subplots(1, 2, figsize=(12, 5), sharey=True)
+
+for ax, (label, subset) in zip(axes, [("Full sample", merged), ("Trimmed (1st-99th pctile)", trimmed)]):
+    stats = subset.groupby("debt_bin", observed=True)["gdp_growth"].agg(["mean", "median"])
+    x = range(len(stats))
+    ax.bar([i - 0.15 for i in x], stats["mean"], 0.3, label="Mean", color="steelblue")
+    ax.bar([i + 0.15 for i in x], stats["median"], 0.3, label="Median", color="coral")
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(stats.index)
+    ax.set_title(f"{label} (n={len(subset)})")
+    ax.set_ylabel("GDP Growth (%)")
+    ax.legend()
+    ax.axhline(y=0, color="black", linewidth=0.5, linestyle="--")
+
+fig.suptitle("Trimming outliers affects means more than medians", fontsize=13, fontweight="bold")
+plt.tight_layout()
+plt.show()
+
+print(f"Trimming removes {len(merged) - len(trimmed)} observations ({(len(merged)-len(trimmed))/len(merged)*100:.1f}%)")
+```
+
+Trimming has a modest effect on means but almost no effect on medians, confirming that the median is more robust to extreme values. This is relevant to the R/R debate: Reinhart and Rogoff emphasised medians in their response to Herndon et al., precisely because medians are less sensitive to outliers. The choice between mean and median is itself an aggregation decision with substantive consequences.
+
+### **Summary of Sampling Sensitivity:**
+
+```{python}
+# Build summary table
+samples = {
+    "All countries": merged,
+    "Advanced only": merged[merged["income_group"] == "Advanced"],
+    "Emerging only": merged[merged["income_group"] == "Emerging/Developing"],
+    "Pre-2008": merged[merged["year"] < 2008],
+    "Post-2008": merged[merged["year"] >= 2008],
+    "Min 15 years data": merged[merged["Country"].isin(country_years[country_years >= 15].index)],
+    "Trimmed outliers": trimmed,
+}
+
+rows = []
+for name, subset in samples.items():
+    high = subset[subset["debt_bin"] == "90%+"]["gdp_growth"]
+    rows.append({
+        "Sample": name,
+        "Countries": subset["Country"].nunique(),
+        "Obs": len(subset),
+        "90%+ obs": len(high),
+        "90%+ mean growth": round(high.mean(), 2),
+        "90%+ median growth": round(high.median(), 2),
+    })
+
+summary = pd.DataFrame(rows)
+summary
+```
+
+The table above demonstrates that the average growth rate in the 90%+ debt bin ranges considerably depending on the sample restriction applied. At no point does growth turn negative as Reinhart and Rogoff originally reported. The most influential restriction is the time period: the post-2008 sample produces the weakest growth in the high-debt bin, consistent with the interpretation that the financial crisis, not a debt threshold, drives the association between high debt and low growth.
+
+These findings reinforce Herndon, Ash and Pollin's central argument: the debt-growth relationship is not a stable empirical fact but a product of the analytical decisions made along the way. Different defensible choices about which countries and years to include lead to substantively different conclusions.
+
+# **Modelling: ML Applications**
+-----
+
+## Causal Analysis with Double Machine Learning
+
+We want to produce causal analysis, however we recognise that, to produce a causal estimate that is unbiased, we would need an exhaustive feature set of all confounders influencing **GDP growth** and **central government debt as a percentage of GDP**. Therefore, we will use Double Machine Learning to attempt to produce causal estimates, but we must emphasise that our results are less reliable than would be necessary for any institutional or policy-level use. Future work could attempt to significantly expand the feature set and run the same tests, though, to get a less biased causal estimate. Reasonable features to include in future work might be institutional quality, and lagged macroeconomic statistics. 
+
+Additionally, we must consider the possibility of reverse causality; countries implementing Keynesian theory may increase government spending during periods of low or negative economic growth, which could lead to higher debt. This concern will be discussed in light of the evidence the model produces.
+
+### Identification assumption
+
+DML's causal interpretation rests on the *conditional ignorability* assumption: given the macroeconomic controls $W$, the level of debt is "as if" randomly assigned with respect to growth. For sovereign debt this is a strong assumption. Governments choose debt levels endogenously in response to expected future growth, political pressures, expected revenues, and other factors not observed in the IMF panel. If these unobservable factors are correlated with both debt and growth, the DML estimate is biased.
+
+The estimates below should be read as *the best causal estimate the available controls support*, not as the true causal effect of debt. Where the conditional ignorability assumption fails, DML cannot recover the true effect, and the bias-from-omitted-confounders that affects every observational study of debt and growth applies here too.
+
+Also, note that we use an iterative imputer to impute missing values in the control variables. This is unbiased under MAR, so should not skew results.
+
+The table below documents our DML parameter and hyperparameter choices, and our reasoning for each.
+
+| Parameter | Value | Justification |
+|---|---|---|
+| Estimator | `LinearDML` | Provides a linear second-stage regression of residualised outcome on residualised treatment, which lets us directly extract polynomial coefficients and compute interpretable marginal effects at any debt level. More flexible alternatives like `CausalForestDML` would allow heterogeneous treatment effects but would not produce a single interpretable marginal effect curve, which is what the analysis requires. |
+| Treatment featurisation | `[T, T², T³]` | A cubic polynomial in **debt_gdp** allows the marginal effect to vary non-linearly with debt level. A linear specification would assume a constant marginal effect, which would be restrictive. Higher-order polynomials would risk overfitting to the heavy tails of the debt distribution. |
+| Nuisance model | `GradientBoostingRegressor` | Captures non-linear relationships between controls and outcome/treatment without parametric assumptions. Tree-based, so naturally robust to feature scale. |
+| `n_estimators` | `100` | Limits ensemble size to reduce overfitting risk on our moderate sample sizes. |
+| `max_depth` | `3` | Shallow trees that capture only relatively simple feature interactions. Deeper trees would risk fitting spurious patterns in the heavy tails of e.g. inflation and debt during crisis periods. |
+| `learning_rate` | `0.05` | Slow learning rate paired with moderate `n_estimators` produces a well-regularised ensemble. A higher rate would let individual trees dominate the prediction, increasing variance. |
+| `random_state` | `42` | Reproducibility. |
+| Cross-fitting protocol | `TimeSeriesSplit(n_splits=5)` | Time-aware cross-fitting prevents future observations from contaminating the nuisance estimation for past observations. Standard `KFold` would mix temporal information across folds. |
+| `discrete_treatment` | `False` | Our treatment (**debt_gdp**) is continuous. |
+| Train/test split | 80/20 with year-aware boundary | Mirrors the convention used in our descriptive sensitivity section. Year-aware splitting ensures that no calendar year is split between training and test, preserving the temporal interpretation. |
+| Imputation method | `IterativeImputer(max_iter=10)` | Under MAR, iterative imputation is unbiased and more efficient than listwise deletion. `max_iter=10` is sufficient for the iterative imputer to converge in our case. |
+
+```{python}
+# Modelling utilities
+
+HEADLINE_DEBT_LEVELS = [30.0, 60.0, 90.0, 120.0]
+
+dml_features = [
+    "inflation",
+    "investment_gdp",
+    "current_account_gdp",
+    "govt_net_lending_gdp",
+    "gfcf_gdp"
+]
+
+imputer_predictors = [
+    "gdp_growth",
+    "debt_gdp",
+    "gdp_per_capita_usd",
+    "govt_revenue_gdp",
+    "govt_expenditure_gdp",
+    "export_growth",
+    "import_growth",
+]
+
+
+def _prepare_imputer_features(data, controls):
+    """Return the modified dataframe (with an encoded income_group column)
+    and the column list the iterative imputer should operate on."""
+    data = data.copy()
+    data["_income_advanced"] = (data["income_group"] == "Advanced").astype(int)
+    imputer_features = list(controls) + imputer_predictors + ["_income_advanced"]
+    return data, imputer_features
+
+
+def compute_weights(data, scheme):
+    """Compute per-row sample weights under the chosen weighting scheme.
+
+    - 'country_year' (HAP, 2014): each country-year observation receives equal
+       weight. This is the canonical panel-data convention and treats every
+       observation as one data point.
+    - 'country_equal' (R&R, 2010): each country contributes the same total
+       weight regardless of how many years it appears for. Identified by HAP
+       as the most consequential methodological decision in R&R.
+    - 'gdp_weighted': each observation weighted by an approximation of the
+       country's economic size (GDP per capita * population)."""
+    n = len(data)
+    if scheme == "country_year":
+        return np.ones(n)
+    if scheme == "country_equal":
+        country_counts = data.groupby("Country").size()
+        return (1.0 / data["Country"].map(country_counts)).values
+    if scheme == "gdp_weighted":
+        gdp_proxy = (
+            data["gdp_per_capita_usd"].fillna(data["gdp_per_capita_usd"].median())
+            * data["population"].fillna(data["population"].median())
+        )
+        return (gdp_proxy / gdp_proxy.mean()).values
+    raise ValueError(f"Unknown weighting scheme: {scheme}")
+
+
+# Double ML with polynomial-treatment featurisation on the advanced sample.
+# Treatment is featurised as [T, T^2, T^3] so the recovered causal effect curve
+# is a cubic polynomial in debt. Marginal effect at debt level d:
+# dY/dT (T=d) = b_1 + 2*b_2*d + 3*b_3*d^2
+
+
+def fit_dml_on_sample(sample_df, sample_label="sample"):
+    """Fit polynomial-treatment DML on a single sample. Returns a results dict."""
+    # Require non-missing outcome, treatment, year, country, income_group.
+    # The four controls can be missing - they will be imputed.
+    required = ["gdp_growth", "debt_gdp", "year", "Country", "income_group"]
+    data = sample_df.dropna(subset=required).copy()
+    data = data.sort_values("year").reset_index(drop=True)
+    if len(data) < 100:
+        return None
+
+    # Time-aware 80/20 split, computed BEFORE imputation to prevent leakage
+    years_sorted = np.sort(data["year"].unique())
+    target_train = 0.8 * len(data)
+    split_year = years_sorted[0]
+    best_diff = float("inf")
+    for y in years_sorted[:-1]:
+        diff = abs((data["year"] <= y).sum() - target_train)
+        if diff < best_diff:
+            best_diff, split_year = diff, y
+    train = data[data["year"] <= split_year].copy()
+    test  = data[data["year"] >  split_year].copy()
+    if len(train) < 100 or len(test) < 20:
+        return None
+
+    # Fit imputer on training data only, transform test using the same fit
+    train, imputer_features = _prepare_imputer_features(train, dml_features)
+    test,  _                = _prepare_imputer_features(test,  dml_features)
+    imputer = IterativeImputer(max_iter=10, random_state=42)
+    train[imputer_features] = imputer.fit_transform(train[imputer_features])
+    test[imputer_features]  = imputer.transform(test[imputer_features])
+
+    Y_tr = train["gdp_growth"].values
+    T_tr = train["debt_gdp"].values
+    W_tr = train[dml_features].values
+    T_poly_tr = np.column_stack([T_tr, T_tr**2, T_tr**3])
+
+    t_model = MultiOutputRegressor(GradientBoostingRegressor(
+        n_estimators=100, max_depth=3, learning_rate=0.05, random_state=42))
+    y_model = GradientBoostingRegressor(
+        n_estimators=100, max_depth=3, learning_rate=0.05, random_state=42)
+
+    dml = LinearDML(model_y=y_model, model_t=t_model,
+                    cv=TimeSeriesSplit(n_splits=5),
+                    random_state=42, discrete_treatment=False)
+    dml.fit(Y=Y_tr, T=T_poly_tr, X=None, W=W_tr)
+
+    # Polynomial coefficients of the causal effect
+    beta = dml.const_marginal_effect().ravel()
+    beta_inf = dml.const_marginal_effect_inference()
+    beta_ci_lo, beta_ci_hi = beta_inf.conf_int()
+
+    # 30 to 90 effect with CI
+    T0 = np.array([[30, 30**2, 30**3]])
+    T1 = np.array([[90, 90**2, 90**3]])
+    effect_30_90 = dml.effect(X=None, T0=T0, T1=T1)[0]
+    eff_ci = dml.effect_inference(X=None, T0=T0, T1=T1).conf_int()
+
+    return {
+        "sample":       sample_label,
+        "n_train":      len(train),
+        "n_test":       len(test),
+        "split_year":   int(split_year),
+        "dml":          dml,
+        "beta":         beta,
+        "beta_ci_lo":   beta_ci_lo.ravel(),
+        "beta_ci_hi":   beta_ci_hi.ravel(),
+        "effect_30_90": effect_30_90,
+        "ci_lo_30_90":  float(eff_ci[0][0]),
+        "ci_hi_30_90":  float(eff_ci[1][0]),
+        "test":         test,
+    }
+
+
+# Anchor fit
+anchor_df = merged[merged["income_group"] == "Advanced"]
+anchor_dml = fit_dml_on_sample(anchor_df, "Advanced (anchor)")
+beta_dml = anchor_dml["beta"]
+ci_lo_30_90 = anchor_dml["ci_lo_30_90"]
+ci_hi_30_90 = anchor_dml["ci_hi_30_90"]
+effect_30_to_90_dml = anchor_dml["effect_30_90"]
+
+# 90-120 effect with 95% CI
+T0_90_120 = np.array([[90, 90**2, 90**3]])
+T1_90_120 = np.array([[120, 120**2, 120**3]])
+effect_90_to_120_dml = anchor_dml["dml"].effect(X=None, T0=T0_90_120, T1=T1_90_120)[0]
+eff_ci_90_120 = anchor_dml["dml"].effect_inference(X=None, T0=T0_90_120, T1=T1_90_120).conf_int()
+ci_lo_90_120 = float(eff_ci_90_120[0][0])
+ci_hi_90_120 = float(eff_ci_90_120[1][0])
+
+# Table 1; implied effects (the substantive output)
+effects_table = pd.DataFrame([
+    {"Movement":         "30% → 90% debt",
+     "Effect (pp)":       anchor_dml["effect_30_90"],
+     "95% CI lower":      anchor_dml["ci_lo_30_90"],
+     "95% CI upper":      anchor_dml["ci_hi_30_90"]},
+    {"Movement":         "90% → 120% debt",
+     "Effect (pp)":       effect_90_to_120_dml,
+     "95% CI lower":      ci_lo_90_120,
+     "95% CI upper":      ci_hi_90_120},
+])
+
+styled_effects = (
+    effects_table.style
+    .format({
+        "Effect (pp)":    "{:+.3f}",
+        "95% CI lower":   "{:+.3f}",
+        "95% CI upper":   "{:+.3f}",
+    })
+    .set_properties(**{
+        "border":           f"1px solid {wong_blue}",
+        "padding":          "6px 12px",
+        "font-family":      "monospace",
+        "font-size":        "12px",
+        "text-align":       "center",
+        "color":            "white",
+        "background-color": wong_black,
+    })
+    .set_properties(subset=["Movement"], **{
+        "color":       wong_skyblue,
+        "text-align":  "left",
+        "font-weight": "bold",
+    })
+    .set_table_styles([
+        {"selector": "th", "props": [
+            ("background-color", wong_blue),
+            ("color", "white"),
+            ("padding", "8px 12px"),
+            ("font-family", "monospace"),
+            ("font-size", "12px"),
+            ("text-align", "center"),
+        ]},
+        {"selector": "caption", "props": [
+            ("caption-side", "top"),
+            ("font-size", "14px"),
+            ("font-weight", "bold"),
+            ("color", wong_yellow),
+            ("padding-bottom", "8px"),
+            ("font-family", "monospace"),
+            ("text-align", "left"),
+        ]},
+    ])
+    .set_caption(
+        "The DML implied causal effects are ambiguous at the 5% significance level"
+    )
+    .hide(axis="index")
+)
+display(styled_effects)
+
+# Table 2: polynomial coefficients (diagnostic / reproducibility detail)
+coef_table = pd.DataFrame([
+    {"Term":             "β₁ (linear)",
+     "Coefficient":       anchor_dml["beta"][0],
+     "95% CI lower":      anchor_dml["beta_ci_lo"][0],
+     "95% CI upper":      anchor_dml["beta_ci_hi"][0]},
+    {"Term":             "β₂ (quadratic)",
+     "Coefficient":       anchor_dml["beta"][1],
+     "95% CI lower":      anchor_dml["beta_ci_lo"][1],
+     "95% CI upper":      anchor_dml["beta_ci_hi"][1]},
+    {"Term":             "β₃ (cubic)",
+     "Coefficient":       anchor_dml["beta"][2],
+     "95% CI lower":      anchor_dml["beta_ci_lo"][2],
+     "95% CI upper":      anchor_dml["beta_ci_hi"][2]},
+])
+
+styled_coefs = (
+    coef_table.style
+    .format({
+        "Coefficient":   "{:+.6f}",
+        "95% CI lower":  "{:+.6f}",
+        "95% CI upper":  "{:+.6f}",
+    })
+    .set_properties(**{
+        "border":           f"1px solid {wong_blue}",
+        "padding":          "6px 12px",
+        "font-family":      "monospace",
+        "font-size":        "11px",
+        "text-align":       "center",
+        "color":            "white",
+        "background-color": wong_black,
+    })
+    .set_properties(subset=["Term"], **{
+        "color":       wong_skyblue,
+        "text-align":  "left",
+        "font-weight": "bold",
+    })
+    .set_table_styles([
+        {"selector": "th", "props": [
+            ("background-color", wong_blue),
+            ("color", "white"),
+            ("padding", "8px 12px"),
+            ("font-family", "monospace"),
+            ("font-size", "11px"),
+            ("text-align", "center"),
+        ]},
+        {"selector": "caption", "props": [
+            ("caption-side", "top"),
+            ("font-size", "13px"),
+            ("font-weight", "bold"),
+            ("color", wong_yellow),
+            ("padding-bottom", "8px"),
+            ("font-family", "monospace"),
+            ("text-align", "left"),
+        ]},
+    ])
+    .set_caption(
+        "None of the polynomial coefficients are both statistically and economically significant at the 5% level "
+    )
+    .hide(axis="index")
+)
+display(styled_coefs)
+# Plot the marginal effect curve with CI bands
+debt_grid_dml = np.linspace(5, 150, 80)
+me_curve_dml = beta_dml[0] + 2*beta_dml[1]*debt_grid_dml + 3*beta_dml[2]*debt_grid_dml**2
+me_curve_lo, me_curve_hi = [], []
+delta = 1.0
+for d in debt_grid_dml:
+    T0_d = np.array([[d, d**2, d**3]])
+    T1_d = np.array([[d+delta, (d+delta)**2, (d+delta)**3]])
+    inf_d = anchor_dml["dml"].effect_inference(X=None, T0=T0_d, T1=T1_d)
+    lo, hi = inf_d.conf_int()
+    me_curve_lo.append(float(lo[0]) / delta)
+    me_curve_hi.append(float(hi[0]) / delta)
+me_curve_lo, me_curve_hi = np.array(me_curve_lo), np.array(me_curve_hi)
+
+fig, (ax_top, ax_bot) = plt.subplots(2, 1, figsize=(11, 7), sharex=True,
+                                     gridspec_kw={"height_ratios": [2.5, 1]})
+ax_top.fill_between(debt_grid_dml, me_curve_lo, me_curve_hi,
+                    color=wong_blue, alpha=0.2, label="95% CI (pointwise)")
+ax_top.plot(debt_grid_dml, me_curve_dml, color=wong_blue, linewidth=2.5,
+            label="DML marginal effect ∂growth/∂debt")
+ax_top.axhline(0, linestyle="-", color="black", linewidth=0.7, alpha=0.5)
+ax_top.axvline(90, linestyle="--", color=wong_red, linewidth=1.5, label="R/R 90% threshold")
+for L in HEADLINE_DEBT_LEVELS:
+    ax_top.axvline(L, linestyle=":", color=wong_red, linewidth=1, alpha=0.3)
+ax_top.set_ylabel("Marginal effect on growth (pp per +1pp debt)")
+ax_top.set_title(f"Causal marginal effect of debt on growth (DML)\n"
+                 f"Advanced economies, core controls (n={anchor_dml['n_train']} training obs)",
+                 fontweight="bold")
+ax_top.legend(loc="best")
+ax_top.grid(alpha=0.3)
+
+# Bottom: debt density of the imputation training set, using the same
+# filtering convention as fit_dml_on_sample (only outcome/treatment/year/
+# country/income_group required non-missing; controls are imputed)
+required = ["gdp_growth", "debt_gdp", "year", "Country", "income_group"]
+train_anchor = anchor_df.dropna(subset=required)
+train_anchor = train_anchor[train_anchor["year"] <= anchor_dml["split_year"]]
+ax_bot.hist(train_anchor["debt_gdp"], bins=40, color=wong_skyblue, edgecolor="white")
+ax_bot.axvline(90, linestyle="--", color=wong_red, linewidth=1.5)
+ax_bot.set_xlabel("Debt-to-GDP (%)")
+ax_bot.set_ylabel("Obs in training")
+ax_bot.grid(alpha=0.3)
+plt.tight_layout()
+plt.show()
+```
+
+For advanced economies, the 95% confidence interval straddles a zero implied causal effect for both reference movements in **central government debt as a percentage of GDP**. Moving from *30%* to *90%* debt produces an estimated effect of *+0.055pp* of **GDP growth** with a 95% CI of *[-0.595, +0.704]*; moving from *90%* to *120%* debt produces an estimated effect of *+0.126pp* with a 95% CI of *[-0.195, +0.448]*. Both confidence intervals are wide enough to comfortably contain both economically meaningful positive effects and economically meaningful negative effects.
+
+The polynomial coefficients tell a consistent story: the 95% confidence interval of β₁ (linear) straddles zero, and although the 95% confidence intervals of β₂ (quadratic) and β₃ (cubic) do not straddle zero, their estimated coefficients are *+0.000362* and *-0.000001* respectively and thus have minimal significance. The marginal effect curve traces a shallow inverted-U, but the entire curve sits within the 95% CI band of zero across the policy-relevant debt range.
+
+Using this data to suggest either a positive or a negative causal relationship between debt and growth would be completely dishonest about what the data show. At the anchor specification, the most we can say is that, conditional on the identification assumptions discussed above, the data are consistent with anything from a small positive to a small negative causal effect, including the absence of any effect at all.
+
+```{python}
+# Pointwise marginal effects at the four reference debt levels (30/60/90/120%)
+# with 95% CIs derived from effect_inference. These give precise numerical
+# values for the curve at policy-relevant points.
+
+ref_results = []
+for L in HEADLINE_DEBT_LEVELS:
+    T0_L = np.array([[L, L**2, L**3]])
+    T1_L = np.array([[L+1, (L+1)**2, (L+1)**3]])
+    me_L = anchor_dml["dml"].effect(X=None, T0=T0_L, T1=T1_L)[0]
+    inf_L = anchor_dml["dml"].effect_inference(X=None, T0=T0_L, T1=T1_L)
+    ci_L = inf_L.conf_int()
+    pval_L = inf_L.pvalue()
+    ref_results.append({
+        "Debt level (%)":       L,
+        "Marginal effect":      me_L,
+        "95% CI lower":         float(ci_L[0][0]),
+        "95% CI upper":         float(ci_L[1][0]),
+        "p-value":              float(pval_L[0]) if hasattr(pval_L, '__len__') else float(pval_L),
+    })
+
+# Implied integrated effects between pairs of reference levels (e.g. 30→90)
+pair_results = []
+for i in range(len(HEADLINE_DEBT_LEVELS)):
+    for j in range(i+1, len(HEADLINE_DEBT_LEVELS)):
+        L_lo, L_hi = HEADLINE_DEBT_LEVELS[i], HEADLINE_DEBT_LEVELS[j]
+        T0 = np.array([[L_lo, L_lo**2, L_lo**3]])
+        T1 = np.array([[L_hi, L_hi**2, L_hi**3]])
+        eff = anchor_dml["dml"].effect(X=None, T0=T0, T1=T1)[0]
+        ci = anchor_dml["dml"].effect_inference(X=None, T0=T0, T1=T1).conf_int()
+        pair_results.append({
+            "From (% debt)":  L_lo,
+            "To (% debt)":    L_hi,
+            "Effect (pp)":    eff,
+            "95% CI lower":   float(ci[0][0]),
+            "95% CI upper":   float(ci[1][0]),
+        })
+
+ref_df = pd.DataFrame(ref_results)
+pair_df = pd.DataFrame(pair_results)
+
+def _ci_excludes_zero_format(row):
+    """Bold the row if CI excludes zero."""
+    lo, hi = row["95% CI lower"], row["95% CI upper"]
+    excludes_zero = (lo > 0) or (hi < 0)
+    return ["font-weight: bold;" if excludes_zero else "" for _ in row]
+
+# Table A: pointwise marginal effects
+styled_ref = (
+    ref_df.style
+    .format({
+        "Debt level (%)": "{:.0f}",
+        "Marginal effect": "{:+.4f}",
+        "95% CI lower":   "{:+.4f}",
+        "95% CI upper":   "{:+.4f}",
+        "p-value":        "{:.4f}",
+    })
+    .apply(_ci_excludes_zero_format, axis=1)
+    .set_properties(**{
+        "border":           f"1px solid {wong_blue}",
+        "padding":          "6px 12px",
+        "font-family":      "monospace",
+        "font-size":        "12px",
+        "text-align":       "center",
+        "color":            "white",
+        "background-color": wong_black,
+    })
+    .set_table_styles([
+        {"selector": "th", "props": [
+            ("background-color", wong_blue),
+            ("color", "white"),
+            ("padding", "8px 12px"),
+            ("font-family", "monospace"),
+            ("font-size", "12px"),
+            ("text-align", "center"),
+        ]},
+        {"selector": "caption", "props": [
+            ("caption-side", "top"),
+            ("font-size", "14px"),
+            ("font-weight", "bold"),
+            ("color", wong_yellow),
+            ("padding-bottom", "8px"),
+            ("font-family", "monospace"),
+            ("text-align", "left"),
+        ]},
+    ])
+    .set_caption("The estimated marginal causal effect of debt on growth is economically and statistically negligible at every reference debt level")
+    .hide(axis="index")
+)
+display(styled_ref)
+
+# Table B: pairwise implied effects
+styled_pair = (
+    pair_df.style
+    .format({
+        "From (% debt)": "{:.0f}",
+        "To (% debt)":   "{:.0f}",
+        "Effect (pp)":   "{:+.3f}",
+        "95% CI lower":  "{:+.3f}",
+        "95% CI upper":  "{:+.3f}",
+    })
+    .apply(_ci_excludes_zero_format, axis=1)
+    .set_properties(**{
+        "border":           f"1px solid {wong_blue}",
+        "padding":          "6px 12px",
+        "font-family":      "monospace",
+        "font-size":        "12px",
+        "text-align":       "center",
+        "color":            "white",
+        "background-color": wong_black,
+    })
+    .set_table_styles([
+        {"selector": "th", "props": [
+            ("background-color", wong_blue),
+            ("color", "white"),
+            ("padding", "8px 12px"),
+            ("font-family", "monospace"),
+            ("font-size", "12px"),
+            ("text-align", "center"),
+        ]},
+        {"selector": "caption", "props": [
+            ("caption-side", "top"),
+            ("font-size", "14px"),
+            ("font-weight", "bold"),
+            ("color", wong_yellow),
+            ("padding-bottom", "8px"),
+            ("font-family", "monospace"),
+            ("text-align", "left"),
+        ]},
+    ])
+    .set_caption("All integrated causal effect estimates between reference debt levels are positive in sign but statistically indistinguishable from zero")
+    .hide(axis="index")
+)
+display(styled_pair)
+```
+
+Table A confirms numerically what the marginal effect curve shows visually; the implied marginal causal effect of debt on growth is economically and statistically negligible at every reference debt level. The largest absolute marginal effect estimate is *-0.0084pp* of **GDP growth** per *+1pp* of debt at *30%* **debt-to-GDP**, which is itself an economically trivial magnitude, and its 95% CI of *[-0.026, +0.009]* still comfortably straddles zero with a p-value of *0.34*. The other three reference levels (60%, 90%, 120%) show even smaller marginal effects and similarly uninformative confidence intervals.
+
+Table B shows that five of the six integrated effects between pairs of reference debt levels are positive in sign, with the *30% → 60%* movement being the only negative estimate at *-0.079pp*, but none of the six are statistically distinguishable from zero. The narrowest confidence interval belongs to the *60% → 90%* movement, which produces an estimate of *+0.134pp* with CI *[-0.174, +0.441]*; this is the range most directly relevant to the Reinhart and Rogoff (2010) threshold debate, and the data here are simply too imprecise to support any claim about the sign of the relationship. We must again note that these would not be identified causal effects because of the limited feature set and the potential for reverse causality.
+
+### Sensitivity to sample restriction
+
+The anchor specification (Advanced economies, 1980-2017 training) is one analytical choice among many. To address whether the causal conclusion is itself a function of sample restriction. All other settings (polynomial-T featurisation, gradient-boosted nuisance models, time-aware cross-fitting, control variables) are held constant to ensure comparability.
+
+```{python}
+# Cross-sample DML: refit on each sample restriction. Each fit takes ~3-7 seconds;
+# total runtime is around 30 seconds for 5 samples.
+
+cross_sample_specs = {
+    "Advanced (anchor)":   merged[merged["income_group"] == "Advanced"],
+    "Emerging/Developing": merged[merged["income_group"] == "Emerging/Developing"],
+    "Full panel":          merged,
+    "Pre-2008":            merged[merged["year"] < 2008],
+    "Post-2008":           merged[merged["year"] >= 2008],
+}
+
+cross_results = []
+for label, df in cross_sample_specs.items():
+    r = fit_dml_on_sample(df, label)
+    if r is None:
+        continue
+    cross_results.append({
+        "Sample":         label,
+        "N train":        r["n_train"],
+        "N test":         r["n_test"],
+        "Effect (pp)":    r["effect_30_90"],
+        "95% CI lower":   r["ci_lo_30_90"],
+        "95% CI upper":   r["ci_hi_30_90"],
+        "CI excludes 0":  "yes" if (r["ci_hi_30_90"] < 0 or r["ci_lo_30_90"] > 0) else "no",
+    })
+    print(f"  {label}: effect = {r['effect_30_90']:+.3f}pp, "
+          f"95% CI = [{r['ci_lo_30_90']:+.3f}, {r['ci_hi_30_90']:+.3f}]")
+
+cross_df = pd.DataFrame(cross_results)
+
+# Styled table
+def _highlight_significant(row):
+    sig = row["CI excludes 0"] == "yes"
+    return ["color: " + (wong_green if sig else wong_yellow) + "; font-weight: bold;" if c == "CI excludes 0" else "" for c in row.index]
+
+styled_cross = (
+    cross_df.style
+    .format({
+        "N train":      "{:,}",
+        "N test":       "{:,}",
+        "Effect (pp)":  "{:+.3f}",
+        "95% CI lower": "{:+.3f}",
+        "95% CI upper": "{:+.3f}",
+    })
+    .apply(_highlight_significant, axis=1)
+    .set_properties(**{
+        "border":           f"1px solid {wong_blue}",
+        "padding":          "6px 12px",
+        "font-family":      "monospace",
+        "font-size":        "12px",
+        "text-align":       "center",
+        "color":            "white",
+        "background-color": wong_black,
+    })
+    .set_properties(subset=["Sample"], **{
+        "color":       wong_skyblue,
+        "text-align":  "left",
+        "font-weight": "bold",
+    })
+    .set_table_styles([
+        {"selector": "th", "props": [
+            ("background-color", wong_blue),
+            ("color", "white"),
+            ("padding", "8px 12px"),
+            ("font-family", "monospace"),
+            ("font-size", "12px"),
+            ("text-align", "center"),
+        ]},
+        {"selector": "caption", "props": [
+            ("caption-side", "top"),
+            ("font-size", "14px"),
+            ("font-weight", "bold"),
+            ("color", wong_yellow),
+            ("padding-bottom", "8px"),
+            ("font-family", "monospace"),
+            ("text-align", "left"),
+        ]},
+    ])
+    .set_caption("No sample produces a statistically significant causal effect at the 5% level; point estimates disagree in sign across samples")
+    .hide(axis="index")
+)
+display(styled_cross)
+
+# Forest plot: visualise all five CIs side by side
+fig, ax = plt.subplots(figsize=(11, 5))
+y_positions = np.arange(len(cross_results))
+
+for i, r in enumerate(cross_results):
+    sig = (r["95% CI upper"] < 0) or (r["95% CI lower"] > 0)
+    color = wong_blue if sig else wong_skyblue
+    ax.plot([r["95% CI lower"], r["95% CI upper"]], [y_positions[i], y_positions[i]],
+            color=color, linewidth=3.5, solid_capstyle="round")
+    ax.plot([r["Effect (pp)"]], [y_positions[i]], "o", color=color, markersize=12)
+    ax.annotate(f"{r['Effect (pp)']:+.3f}pp [{r['95% CI lower']:+.3f}, {r['95% CI upper']:+.3f}]",
+                xy=(r["95% CI upper"], y_positions[i]), xytext=(8, 0),
+                textcoords="offset points", va="center", fontsize=10, color=color)
+
+ax.axvline(0, linestyle="--", color="black", linewidth=1.2, alpha=0.6)
+ax.set_yticks(y_positions)
+ax.set_yticklabels([r["Sample"] for r in cross_results])
+ax.set_xlabel("Estimated causal effect of the rise from 30% to 90% debt on growth (pp)")
+ax.set_title("DML causal estimates and 95% CIs across five sample restrictions",
+             fontweight="bold")
+ax.legend(loc="lower right", fontsize=10)
+ax.grid(alpha=0.3, axis="x")
+ax.invert_yaxis()
+plt.tight_layout()
+plt.show()
+```
+
+No sample produces a statistically significant implied causal effect at the 5% level. The three larger samples (Advanced, Emerging/Developing, Full panel) produce positive point estimates ranging from *+0.055pp* to *+0.117pp*; the two time-restricted samples (Pre-2008, Post-2008) produce small negative point estimates of *-0.083pp* and *-0.223pp* respectively. Every confidence interval straddles zero, and every interval contains both economically meaningful positive and economically meaningful negative effects.
+
+The variation in point estimates across samples is itself a substantive finding; the five samples disagree not just on magnitude but on direction, with three suggesting a small positive relationship, two suggesting a small negative one, and none being statistically distinguishable from no effect. This demonstrates how the analyst's choice of which countries and years to include is sufficient on its own to influence the apparent sign of the headline result, even before considering weighting or feature-set choices. The economic significance of these confidence intervals is also worth noting; even the narrowest CI (the Full panel) spans from *-0.350* to *+0.528* percentage points, a range wide enough to encompass meaningfully different policy implications.
+
+It is also worth noting that no sample reaches Reinhart and Rogoff's (2010) headline claim of approximately *-1pp* of growth associated with crossing the 90% threshold. The most negative point estimate (*-0.223pp* on Post-2008) is roughly a quarter of that claim's magnitude, though its CI does extend down to *-1.060pp* and therefore does not statistically exclude their claim either. We must again note, however, that these are not identified causal estimates because of the limited feature set and the potential for reverse causality.s
+
+### Fold-stability of the DML estimate
+
+We will now check how stable the results from the statistically significant sample (the full panel) are by refitting the model on an expanding window.
+
+```{python}
+# Per-fold stability: refit DML on expanding-window training subsets.
+
+required = ["gdp_growth", "debt_gdp", "year", "Country", "income_group"]
+fullpanel_data = (
+    merged
+    .dropna(subset=required)
+    .sort_values("year").reset_index(drop=True)
+    .copy()
+)
+
+years_in_fullpanel = np.sort(fullpanel_data["year"].unique())
+n_years_fullpanel = len(years_in_fullpanel)
+N_FOLDS_DIAG = 5
+val_size = max(2, n_years_fullpanel // (N_FOLDS_DIAG + 2))
+min_train_idx = n_years_fullpanel - N_FOLDS_DIAG * val_size
+
+fold_results_dml = []
+for k in range(N_FOLDS_DIAG):
+    train_end_idx = min_train_idx + k * val_size - 1
+    if train_end_idx < 5:
+        continue
+    train_end_year = years_in_fullpanel[train_end_idx]
+    fold_train = fullpanel_data[fullpanel_data["year"] <= train_end_year].copy()
+    if len(fold_train) < 100:
+        continue
+
+    # Fit imputer on this fold's training window only (no future leakage)
+    fold_train, imputer_features = _prepare_imputer_features(fold_train, dml_features)
+    imputer = IterativeImputer(max_iter=10, random_state=42)
+    fold_train[imputer_features] = imputer.fit_transform(fold_train[imputer_features])
+
+    Y_f = fold_train["gdp_growth"].values
+    T_f = fold_train["debt_gdp"].values
+    W_f = fold_train[dml_features].values
+    T_poly_f = np.column_stack([T_f, T_f**2, T_f**3])
+    n_unique_years = fold_train["year"].nunique()
+
+    t_model_f = MultiOutputRegressor(GradientBoostingRegressor(
+        n_estimators=100, max_depth=3, learning_rate=0.05, random_state=42))
+    y_model_f = GradientBoostingRegressor(
+        n_estimators=100, max_depth=3, learning_rate=0.05, random_state=42)
+    dml_f = LinearDML(model_y=y_model_f, model_t=t_model_f,
+                      cv=TimeSeriesSplit(n_splits=min(5, n_unique_years - 1)),
+                      random_state=42, discrete_treatment=False)
+    try:
+        dml_f.fit(Y=Y_f, T=T_poly_f, X=None, W=W_f)
+        T0 = np.array([[30, 30**2, 30**3]])
+        T1 = np.array([[90, 90**2, 90**3]])
+        eff = dml_f.effect(X=None, T0=T0, T1=T1)[0]
+        ci = dml_f.effect_inference(X=None, T0=T0, T1=T1).conf_int()
+        fold_results_dml.append({
+            "Fold":           k+1,
+            "Train up to":    int(train_end_year),
+            "N train":        len(fold_train),
+            "Effect (pp)":    eff,
+            "95% CI lower":   float(ci[0][0]),
+            "95% CI upper":   float(ci[1][0]),
+        })
+    except Exception as e:
+        print(f"  Fold {k+1} failed: {e}")
+
+fold_dml_df = pd.DataFrame(fold_results_dml)
+
+# Forest plot of expanding-window estimates
+fig, ax = plt.subplots(figsize=(11, 5))
+y_pos = np.arange(len(fold_results_dml))
+for i, r in enumerate(fold_results_dml):
+    sig = (r["95% CI upper"] < 0) or (r["95% CI lower"] > 0)
+    color = wong_blue if sig else wong_skyblue
+    ax.plot([r["95% CI lower"], r["95% CI upper"]], [y_pos[i], y_pos[i]],
+            color=color, linewidth=3.5, solid_capstyle="round")
+    ax.plot([r["Effect (pp)"]], [y_pos[i]], "o", color=color, markersize=12)
+    ax.annotate(f"n={r['N train']:,},  {r['Effect (pp)']:+.3f}pp",
+                xy=(r["95% CI upper"], y_pos[i]), xytext=(8, 0),
+                textcoords="offset points", va="center", fontsize=10, color=color)
+
+ax.axvline(0, linestyle="--", color="black", linewidth=1.2, alpha=0.6)
+ax.set_yticks(y_pos)
+ax.set_yticklabels([f"Train <={r['Train up to']}" for r in fold_results_dml])
+ax.set_xlabel("Implied causal effect of a rise from 30% to 90% debt on growth (pp)")
+ax.set_title("DML causal estimate across expanding-window training periods\n"
+             "Full panel (the largest cross-sample specification)",
+             fontweight="bold")
+ax.legend(loc="lower right", fontsize=10)
+ax.grid(alpha=0.3, axis="x")
+ax.invert_yaxis()
+plt.tight_layout()
+plt.show()
+
+# Summary
+effs = [r["Effect (pp)"] for r in fold_results_dml]
+print(f"\nFold stability summary:")
+print(f"  Effect mean:    {np.mean(effs):+.3f}pp")
+print(f"  Effect std:     {np.std(effs):.3f}pp")
+print(f"  Effect range:   [{min(effs):+.3f}, {max(effs):+.3f}]pp")
+print(f"  Std as % of |mean|: {100 * np.std(effs) / max(abs(np.mean(effs)), 1e-9):.0f}%")
+```
+
+The expanding window fold stability analysis reveals that the data are highly sensitive to the chosen training period. The two folds closest to Reinhart and Rogoff's (2010) data window (*<=2006*, *<=2012*) produce point estimates of opposite sign (*-0.067pp* and *+0.343pp* respectively), with confidence intervals that both straddle zero. The earliest fold (*<=1994*) and the latest fold (*<=2018*) similarly disagree on sign, and no fold reaches statistical significance at the 5% level.
+
+Of note is that even when we restrict the analysis to roughly the data window R&R had available, our DML implementation produces neither their headline negative relationship nor any statistically significant relationship at all. This does not directly refute R&R because the specifications differ in many other ways, but it does suggest that under MAR-consistent imputation and a flexible non-parametric estimator, the historical data available at the time of their analysis would not have supported their conclusion using this method. The further reversal of sign between *<=2006* and *<=2012* implies that a researcher running this exact pipeline on different vintages of the same panel would reach different directional conclusions, despite no fold being statistically distinguishable from zero. Of course, these interpretations would be invalid as identified causal claims because of the feature set and the potential for reverse causality, but the directional inconsistency itself is a finding about the fragility of estimates from this data.
+
+```{python}
+# Weighted cross-sample DML: re-run the cross-sample analysis under three
+# weighting schemes (country-year, country-equal, GDP-weighted), using the
+# same imputation approach as the unweighted version.
+
+WEIGHTING_LABELS = {
+    "country_year":  "country-year (HAP)",
+    "country_equal": "country-equal (R&R)",
+    "gdp_weighted":  "GDP-weighted",
+}
+weightings_ordered = ["country_year", "country_equal", "gdp_weighted"]
+
+
+def fit_dml_with_weights(sample_df, sample_label, weighting):
+    """Fit polynomial-T DML on a sample under a given weighting scheme,
+    using iterative imputation (fit on train only, transformed onto test)
+    to handle control-variable missingness."""
+    required = ["gdp_growth", "debt_gdp", "year", "Country", "income_group"]
+    data = sample_df.dropna(subset=required).copy()
+    # GDP-weighting needs the GDP-proxy variables for the weight calculation
+    # itself - these are not imputed since the weight is a deterministic
+    # function of their actual values
+    if weighting == "gdp_weighted":
+        data = data.dropna(subset=["gdp_per_capita_usd", "population"])
+    data = data.sort_values("year").reset_index(drop=True)
+    if len(data) < 100:
+        return None
+
+    # Time-aware 80/20 split BEFORE imputation
+    years_sorted = np.sort(data["year"].unique())
+    target_train = 0.8 * len(data)
+    split_year = years_sorted[0]
+    best_diff = float("inf")
+    for y in years_sorted[:-1]:
+        diff = abs((data["year"] <= y).sum() - target_train)
+        if diff < best_diff:
+            best_diff, split_year = diff, y
+    train = data[data["year"] <= split_year].copy()
+    test  = data[data["year"] >  split_year].copy()
+    if len(train) < 100 or len(test) < 20:
+        return None
+
+    # Fit imputer on training only, transform test
+    train, imputer_features = _prepare_imputer_features(train, dml_features)
+    test,  _                = _prepare_imputer_features(test,  dml_features)
+    imputer = IterativeImputer(max_iter=10, random_state=42)
+    train[imputer_features] = imputer.fit_transform(train[imputer_features])
+    test[imputer_features]  = imputer.transform(test[imputer_features])
+
+    Y_tr = train["gdp_growth"].values
+    T_tr = train["debt_gdp"].values
+    W_tr = train[dml_features].values
+    T_poly_tr = np.column_stack([T_tr, T_tr**2, T_tr**3])
+    w_tr = compute_weights(train, weighting)
+
+    t_model = MultiOutputRegressor(GradientBoostingRegressor(
+        n_estimators=100, max_depth=3, learning_rate=0.05, random_state=42))
+    y_model = GradientBoostingRegressor(
+        n_estimators=100, max_depth=3, learning_rate=0.05, random_state=42)
+    dml = LinearDML(model_y=y_model, model_t=t_model,
+                    cv=TimeSeriesSplit(n_splits=5),
+                    random_state=42, discrete_treatment=False)
+    dml.fit(Y=Y_tr, T=T_poly_tr, X=None, W=W_tr, sample_weight=w_tr)
+
+    T0 = np.array([[30, 30**2, 30**3]])
+    T1 = np.array([[90, 90**2, 90**3]])
+    effect_30_90 = dml.effect(X=None, T0=T0, T1=T1)[0]
+    eff_ci = dml.effect_inference(X=None, T0=T0, T1=T1).conf_int()
+    return {
+        "Sample":         sample_label,
+        "Weighting":      WEIGHTING_LABELS[weighting],
+        "N train":        len(train),
+        "Effect (pp)":    effect_30_90,
+        "95% CI lower":   float(eff_ci[0][0]),
+        "95% CI upper":   float(eff_ci[1][0]),
+        "CI excludes 0":  "yes" if (float(eff_ci[0][0]) > 0 or float(eff_ci[1][0]) < 0) else "no",
+    }
+
+# Run the whole grid of combinations
+cross_specs = {
+    "Advanced (anchor)":   merged[merged["income_group"] == "Advanced"],
+    "Emerging/Developing": merged[merged["income_group"] == "Emerging/Developing"],
+    "Full panel":          merged,
+    "Pre-2008":            merged[merged["year"] < 2008],
+    "Post-2008":           merged[merged["year"] >= 2008],
+}
+
+weighted_results = []
+for sample_label, df in cross_specs.items():
+    for w in weightings_ordered:
+        r = fit_dml_with_weights(df, sample_label, w)
+        if r is not None:
+            weighted_results.append(r)
+
+weighted_df = pd.DataFrame(weighted_results)
+
+
+# Styled 15-row table
+def _highlight_significant(row):
+    sig = row["CI excludes 0"] == "yes"
+    return [
+        "color: " + (wong_green if sig else wong_yellow) + "; font-weight: bold;"
+        if c == "CI excludes 0" else ""
+        for c in row.index
+    ]
+
+styled_weighted = (
+    weighted_df.style
+    .format({
+        "N train":      "{:,}",
+        "Effect (pp)":  "{:+.3f}",
+        "95% CI lower": "{:+.3f}",
+        "95% CI upper": "{:+.3f}",
+    })
+    .apply(_highlight_significant, axis=1)
+    .set_properties(**{
+        "border":           f"1px solid {wong_blue}",
+        "padding":          "6px 12px",
+        "font-family":      "monospace",
+        "font-size":        "12px",
+        "text-align":       "center",
+        "color":            "white",
+        "background-color": wong_black,
+    })
+    .set_properties(subset=["Sample"], **{
+        "color":       wong_skyblue,
+        "text-align":  "left",
+        "font-weight": "bold",
+    })
+    .set_properties(subset=["Weighting"], **{
+        "color":       wong_skyblue,
+        "text-align":  "left",
+    })
+    .set_table_styles([
+        {"selector": "th", "props": [
+            ("background-color", wong_blue),
+            ("color", "white"),
+            ("padding", "8px 12px"),
+            ("font-family", "monospace"),
+            ("font-size", "12px"),
+            ("text-align", "center"),
+        ]},
+        {"selector": "caption", "props": [
+            ("caption-side", "top"),
+            ("font-size", "14px"),
+            ("font-weight", "bold"),
+            ("color", wong_yellow),
+            ("padding-bottom", "8px"),
+            ("font-family", "monospace"),
+            ("text-align", "left"),
+        ]},
+    ])
+    .set_caption(
+        "All three statistically significant cells come from GDP-weighting, and the sign of the effect flips between pre- and post-2008 on the same weighting scheme"
+    )
+    .hide(axis="index")
+)
+display(styled_weighted)
+
+
+# Small-multiples forest plot: one panel per sample, three CIs per panel
+sample_order = ["Advanced (anchor)", "Emerging/Developing", "Full panel",
+                "Pre-2008", "Post-2008"]
+weighting_order = ["country-year (HAP)", "country-equal (R&R)", "GDP-weighted"]
+weighting_colors = {
+    "country-year (HAP)":  wong_blue,
+    "country-equal (R&R)": wong_red,
+    "GDP-weighted":        wong_green,
+}
+
+fig, axes = plt.subplots(1, 5, figsize=(15, 4.5), sharex=True)
+for ax, sample in zip(axes, sample_order):
+    sub = weighted_df[weighted_df["Sample"] == sample].set_index("Weighting").reindex(weighting_order)
+    y_pos = np.arange(len(weighting_order))
+    for i, w in enumerate(weighting_order):
+        if w not in sub.index or pd.isna(sub.loc[w, "Effect (pp)"]):
+            continue
+        eff = sub.loc[w, "Effect (pp)"]
+        lo  = sub.loc[w, "95% CI lower"]
+        hi  = sub.loc[w, "95% CI upper"]
+        sig = (lo > 0) or (hi < 0)
+        color = weighting_colors[w]
+        alpha = 1.0 if sig else 0.4
+        ax.plot([lo, hi], [y_pos[i], y_pos[i]], color=color, linewidth=3,
+                alpha=alpha, solid_capstyle="round")
+        ax.plot([eff], [y_pos[i]], "o", color=color, markersize=10, alpha=alpha)
+    ax.axvline(0, linestyle="--", color="black", linewidth=1, alpha=0.5)
+    ax.set_yticks(y_pos)
+    ax.set_yticklabels(weighting_order if ax is axes[0] else [], fontsize=9)
+    ax.set_title(sample, fontsize=10, fontweight="bold")
+    ax.grid(alpha=0.3, axis="x")
+    ax.invert_yaxis()
+
+fig.supxlabel("Implied causal effect of 30 to 90% debt on growth (pp)", fontsize=11)
+fig.suptitle("DML causal estimates across samples * weighting schemes\n"
+             "Darker = CI excludes zero; faded = CI includes zero",
+             fontsize=12, fontweight="bold", y=1.02)
+plt.tight_layout()
+plt.show()
+```
+
+Adding weighting produces the only statistically significant effects observed anywhere in our DML analysis, and all three of those significant cells come from GDP-weighting. The Emerging/Developing × GDP-weighted cell estimates *+1.210pp* with CI *[+0.116, +2.305]*, the Pre-2008 × GDP-weighted cell estimates *-1.254pp* with CI *[-2.046, -0.462]*, and the Full panel × GDP-weighted cell estimates *-0.558pp* with CI *[-1.098, -0.017]*. These results should be read with caution given that GDP-weighting massively overweights a small number of large economies; this would effectively be measuring the debt-growth relationship of just the US, China, Japan, and a handful of other large economies, rather than the full sample.
+
+The most striking pattern in the table is the sensitivity of the Full panel result to the weighting choice. Under country-year weighting the Full panel estimate is *+0.089pp* and statistically indistinguishable from zero; under country-equal weighting it is *-0.205pp* and also non-significant; under GDP-weighting it becomes *-0.558pp* and statistically significant at the 5% level. The same underlying data therefore produces three different headline conclusions depending only on the weighting scheme, with the GDP-weighted version reaching significance precisely because it concentrates the analysis on a handful of economies whose debt-growth pattern happens to differ from the rest of the panel. The Emerging/Developing and Pre-2008 GDP-weighted cells, which also reach statistical significance, disagree on the sign of the effect — emerging economies under GDP-weighting suggest a statistically significant *positive* relationship of approximately *+1.21pp* while pre-2008 economies under GDP-weighting suggest a statistically significant *negative* relationship of approximately *-1.25pp*. A researcher committed to GDP-weighting could therefore honestly report either a strongly negative or a strongly positive causal effect of debt on growth depending solely on which sample restriction they happened to pick.
+
+This demonstrates how important it is to consider whether a weighting scheme is robust to outliers - a concern raised by Herndon, Ash and Pollin (2014) regarding Reinhart and Rogoff (2010)'s country-equal weighting, which allowed one year of New Zealand data (1951) to influence the cross-country average as much as nineteen years of UK data. The same structural vulnerability applies to GDP-weighting; when a handful of observations carry most of the weight, the estimate becomes sensitive to whatever idiosyncratic patterns those observations happen to display, and in our case this produces statistically significant findings of opposite signs across different sample restrictions on the same weighting scheme.
+
+## Synthesis
+## Synthesis
+
+When attempting to find associations between macroeconomic indicators, making decisions such as sampling and weighting can not only shape whether you produce statistically significant outcomes, but also shape the direction of your outcomes. This becomes far more important when discussing causality - even with our minimal feature set, the *estimate* of causality was positive but statistically insignificant, negative but statistically insignificant, positive and statistically significant, and indeed negative and statistically significant, depending on how we structured the model.
+
+Across every specification we tested, no unweighted analysis (anchor, cross-sample, or fold-stability) produced a statistically significant causal estimate at the 5% level. The only statistically significant findings emerge under GDP-weighting, which is the analytical choice most vulnerable to outlier influence; the same weighting scheme produces a strongly significant negative effect on the pre-2008 sample, a strongly significant positive effect on the emerging-economies sample, and a strongly significant negative effect on the full panel - statistically significant findings in opposite directions on the same weighting scheme depending only on which sample restriction is chosen. The apparent direction of a causal (or, indeed, correlational) relationship between debt and growth depends on choices that are not themselves empirically justified, and even the existence of a statistically significant effect at all depends on a weighting scheme whose primary effect is to overweight a handful of economies.
+
+It is important to note that none of these estimates should be treated as true, or even unbiased, causal effects in any case. As we discussed in the section opener, our feature set is incomplete - we have not controlled for institutional quality, lagged macroeconomic conditions, or other plausible confounders, and a fully causal analysis would require an exhaustive set of confounders that we do not have and no institution could ever hope to have. The estimates are also vulnerable to reverse causality; governments do not select their debt levels at random, and Keynesian fiscal stimulus during downturns can simultaneously produce both rising debt and recovering growth, particularly in the post-2008 period where our GDP-weighted point estimate is large and positive even though it does not reach statistical significance. A positive causal effect of debt on growth in that cell is therefore at least as consistent with "countries that recovered well also borrowed more" as it is with "borrowing more caused better recovery."
+
+## **Does Reinhart-Rogoff's 90% Threshold Hold? A Decision Tree Approach**
+
+Reinhart and Rogoff's claim relied on the assumption that the relationship between public debt and economic growth changes discontinuously at the 90% debt-to-GDP threshold, citing a non-linear effect of debt on growth as a result of 'debt intolerance' (Reinhart and Rogoff, 2010). They grouped observations as either below 30% (low debt), 30-60% (medium debt), 60-90% (high debt), and 90+% (very high debt). Rather than accepting these thresholds as given and particularly that a debt-to-GDP ratio above 90% justifies austerity cuts, we ask whether the data itself supports it. To do so, we employ a regression decision tree approach following Durlauf and Johnson (1995) work on cross-country growth depending on initial conditions. They demonstrate that regression tree analysis provides "a general non-parametric way of identifying multiple data regimes from a set of control variables," allowing the data to determine the location of regime boundaries rather than imposing them beforehand (ibid). 
+
+A decision tree with maximum depth of one fits a single binary split, the debt level at which GDP growth most strongly diverges, making it ideally suited to testing whether any single threshold meaningfully separates high-growth from low-growth regimes. Since RR's claim for policy is built around one threshold, the appropriate test is whether one data-driven threshold replicates it.
+Decision trees are particularly valuable in a policy context because they are interpretable. Unlike complex methods, the output is a single, direct number; it is the debt level at which the data suggests growth behaviour changes. This transparency is essential when communicating findings to future policymakers, who must be able to challenge with sufficient understanding the analytical basis for policy recommendations. The history of the R-R debate itself illustrates the danger of opaque empirical choices to policy as well as the significance of all aggregation and modelling choices. 
+
+We repeat the analysis across different sample restrictions to assess whether the threshold is stable across time periods and country grouping choices. Substantial variation in the data-driven threshold across samples would suggest that no single level of debt would constitute a strong argument for a universally applicable threshold. 
+
+#### **Building the Decision Tree Model:**
+
+We adopt a chronological train-test split, dividing the sample at 2015 to produce a 70/30 split ratio (3.989 training observations covering 1980–2015, and 1,730 test observations covering 2016–2024). A year-based rather than row-based split is essential for panel data of this structure: because observations are organised by country then year, a random or index-based split would mix future country-years into the training set, leading to data leakage. The 2015 cutoff represents both the point at which the data splits at 70/30 and is theoretically motivated as it captures the full post-crisis adjustment period following the 2008 financial crisis while preserving the most recent decade, including the COVID-19 pandemic, as an unseen test period.
+
+Prior to fitting the model, we apply two filters to the training data. We restrict GDP growth to the range −50% to +50% and debt-to-GDP to a maximum of 300%, removing a small number of extreme observations possibly driven by economic collapses and crises as discovered in the exploratory data analysis above that would disproportionately influence the tree's splitting criterion. This filtered dataset, referred to as `train_clean`, retains 3,935 of the original 4,010 training observations.
+
+For this section, we deliberately use only `debt_gdp` as the predictor variable. This is a methodological choice, not a data limitation. The purpose of the decision tree here is not to build the most accurate predictive model possible, but to test one specific claim: that debt-to-GDP crosses a meaningful threshold at 90%. Introducing additional controls would obscure this comparison. By using debt alone as the input, the tree's split point is directly interpretable as a data-driven threshold estimate, comparable on equal terms to RR's assumed 90%.
+
+```{python}
+split_year = 2015
+
+X = merged[['debt_gdp']].values
+y = merged['gdp_growth'].values
+
+train = merged[merged['year'] <= split_year].copy()
+test  = merged[merged['year'] > split_year].copy()
+
+train_clean = train[
+    (train['gdp_growth'].between(-50, 50)) &
+    (train['debt_gdp'] <= 300)  # remove extreme debt outliers
+]
+
+X_train = train_clean[['debt_gdp']]
+y_train = train_clean['gdp_growth']
+X_test  = test[['debt_gdp']]
+y_test  = test['gdp_growth']
+
+print(f"X_train: {X_train.shape}, y_train: {y_train.shape}")
+print(f"X_test:  {X_test.shape},  y_test:  {y_test.shape}")
+
+print(f"\nTrain period: {train_clean['year'].min()} → {train_clean['year'].max()}")
+print(f"Test period:  {test['year'].min()} → {test['year'].max()}")
+print(f"Train obs: {len(train_clean)}, Test obs: {len(test)}, Split: {len(train_clean)/(len(train_clean)+len(test)):.0%}/{len(test)/(len(train_clean)+len(test)):.0%}")
+```
+
+We fit a `DecisionTreeRegressor` with `max_depth=1`, restricting the tree to a single split. This produces one threshold, the debt-to-GDP level that most effectively separates high-growth from low-growth country-years in the training data. This result can then be compared against R-R's assumed 90% threshold of very high debt where the relationship between debt and GDP growth changes discontinuously. The model is fitted exclusively on training data (1980–2015), and evaluated on the test set (2016–2024) to assess whether the threshold found in the historical period generates meaningful predictions in an unseen sample. We report the R², MAE, and RMSE on both sets, though as noted above, predictive performance is not the primary objective but rather the threshold value itself is the finding of interest.
+
+```{python}
+tree = DecisionTreeRegressor(max_depth=1, random_state=42)
+
+tree.fit(X_train, y_train)
+
+y_pred = tree.predict(X_test)
+
+def evaluate(y_true, y_pred, label):
+    r2   = r2_score(y_true, y_pred)
+    mae  = mean_absolute_error(y_true, y_pred)
+    rmse = np.sqrt(mean_squared_error(y_true, y_pred))
+    print(f"{label}: R²={r2:.4f}, MAE={mae:.4f}, RMSE={rmse:.4f}")
+
+y_pred_train = tree.predict(X_train)
+y_pred_test  = tree.predict(X_test)
+
+evaluate(y_train, y_pred_train, "Train")
+evaluate(y_test,  y_pred_test,  "Test ")
+
+threshold = tree.tree_.threshold[0]
+print(f"\nData-driven threshold: {threshold:.1f}% debt-GDP")
+print(f"Compared to RR's assumed threshold:  90.0% debt-GDP")
+```
+
+The data-driven threshold of 40.1% debt-GDP differs substantially from Reinhart and Rogoff's assumed 90%, less than half the level they claimed was the point at which debt was associated with "notably lower growht outcomes" (Reinhart and Rogoff, 2010). 
+
+The in-sample R² of 0.017 confirms that debt-GDP explains less than 2% of the variation in GDP growth in the training period. The training MAE value of 3.12 percentage points means that even on data the model was fitted on, predictions miss observed growth by over three percentage points on average. The RMSE of 4.65 percentage ponts reflects the emphasis on penalising larger errors. 2Out of sample, the model's performance and predictive power diminishes. The test R² of −0.026 indicates that the threshold model is outperformed by a naive benchmark forecast that simply predicts mean growth for every country-year regardless of debt level. The test MAE rises to 3.53 percentage points and RMSE to 6.08 percentage points, reflecting the additional variability in the post-2015 period which includes the COVID shock and subsequent fiscal expansions.
+The negative out-of-sample R² value is the critical finding of this section. No single debt threshold meaningfully predicts GDP growth across countries and time periods, directly contradicting RR's claim that 90% is the point at which the relationship changes between debt levels and economic growth.
+
+```{python}
+# Build residual tables
+train_results = pd.DataFrame({
+    'year': train_clean['year'].values,
+    'y_true': y_train.values,
+    'y_pred': y_pred_train,
+})
+train_results['residual'] = train_results['y_true'] - train_results['y_pred']
+
+test_results = pd.DataFrame({
+    'year': test['year'].values,
+    'y_true': y_test.values,
+    'y_pred': y_pred_test,
+})
+test_results['residual'] = test_results['y_true'] - test_results['y_pred']
+
+fig, axes = plt.subplots(2, 2, figsize=(12, 8))
+
+# Residuals vs predicted
+for ax, results, label in [
+    (axes[0,0], train_results, "Training"),
+    (axes[0,1], test_results, "Test")
+]:
+    ax.scatter(results["y_pred"], results["residual"],
+               alpha=0.6, s=30, color="steelblue")
+    ax.axhline(0, color="red", linestyle="--", linewidth=0.9)
+    ax.set_xlabel("Predicted GDP Growth (%)")
+    ax.set_ylabel("Residual (%)")
+    ax.set_title(f"Residuals vs Predicted: {label}")
+
+# Residuals over time
+axes[1,0].scatter(train_results["year"], train_results["residual"],
+                  color="steelblue", alpha=0.3, s=10)
+axes[1,0].axhline(0, color="red", linestyle="--", linewidth=0.9)
+axes[1,0].set_title("Training residuals: large misses around 2008 financial crisis")
+axes[1,0].set_ylabel("Residual (%)")
+axes[1,0].set_xlabel("Year")
+
+axes[1,1].scatter(test_results["year"], test_results["residual"],
+                  color="steelblue", alpha=0.3, s=10)
+axes[1,1].axhline(0, color="red", linestyle="--", linewidth=0.9)
+axes[1,1].set_title("Test residuals: large misses around crisis period of 2020")
+axes[1,1].set_ylabel("Residual (%)")
+axes[1,1].set_xlabel("Year")
+
+plt.tight_layout()
+plt.show()
+```
+
+The residual plots reveal that model errors are not randomly distributed over time, but are instead largest during periods of economic crisis — specifically around the 2008 financial crisis in the training set and 2020 COVID shock in the test set. This is consistent with our central finding; the debt-GDP ratio alone cannot capture the complexity of macroeconomic shocks, which are driven by factors that go beyond sovereign debt levels. The funnel shape represents a lack of observations in the beginning of the dataset from 1980 rather than heteroskedasticity of errors, as the exploratory data analysis showed that coverage of data improves over time. 
+
+### **Evaluation and Interpretations:**
+
+```{python}
+fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+
+# Left plot: scatter + decision tree prediction line
+X_grid = pd.DataFrame(
+    np.linspace(X_train['debt_gdp'].min(), X_train['debt_gdp'].max(), 300),
+    columns=['debt_gdp']
+)
+y_grid_pred = tree.predict(X_grid)
+
+axes[0].scatter(X_train['debt_gdp'].values, y_train.values, color='red', alpha=0.3, label='Training Data')
+axes[0].plot(X_grid, y_grid_pred, color='blue', linewidth=2, label='Model Prediction')
+axes[0].set_title("Decision Tree Regression: Debt/GDP vs Growth")
+axes[0].set_xlabel("Debt/GDP (%)")
+axes[0].set_ylabel("GDP Growth (%)")
+axes[0].legend()
+
+# Right plot: tree structure
+plot_tree(
+    tree,
+    feature_names=["debt_gdp"],
+    filled=True,
+    rounded=True,
+    fontsize=8,
+    ax=axes[1]
+)
+axes[1].set_title("Decision Tree Structure")
+
+plt.tight_layout()
+plt.show()
+```
+
+Observations below the 40.1% threshold are assigned a predicted growth value of 4.5%, while those above are assigned 3.28%, resulting in the pattern visible in the scatter plot as the model can only predict one of two values by construction. The marginal difference between these two predicted values (4.5% vs 3.28%) indicates that crossing the 40% debt threshold is associated with only a modest reduction in predicted growth of approximately 1.1 percentage points. This along with the squared errors suggest that GDP growth varies enormously at every level of debt, suggesting that Debt/GDP alone is a weak predictor of economic growth.
+
+We now test whether the data-driven threshold is stable across different sample restrictions, repeating the analysis separately for advanced and emerging economies, and for the pre- and post-2008 periods.
+
+```{python}
+samples = {
+    "Training sample (1980-2015)": train_clean,
+    "Advanced economies": train_clean[train_clean['income_group'] == 'Advanced'],
+    "Emerging economies": train_clean[train_clean['income_group'] == 'Emerging/Developing'],
+    "Pre-2008": train_clean[train_clean['year'] < 2008],
+    "Post-2008": train_clean[train_clean['year'] >= 2008],
+}
+
+thresholds = {}
+for label, subset in samples.items():
+    clean = subset.dropna(subset=['debt_gdp', 'gdp_growth'])
+    t = DecisionTreeRegressor(max_depth=1, random_state=42)
+    t.fit(clean[['debt_gdp']], clean['gdp_growth'])
+    thresholds[label] = t.tree_.threshold[0]
+    print(f"{label}: {t.tree_.threshold[0]:.1f}%")
+```
+
+We visualise and analyse the results with the aid of a bar chart:
+
+```{python}
+fig, ax = plt.subplots(figsize=(10, 4))
+ax.barh(list(thresholds.keys()), list(thresholds.values()), color='steelblue')
+ax.axvline(x=90, color='red', linestyle='--', linewidth=2, label='RR 90% threshold')
+ax.set_xlabel("Data-driven debt threshold (%)")
+ax.set_title("The 90% threshold is not supported across any sample restriction")
+ax.legend()
+plt.tight_layout()
+plt.show()
+```
+
+Because of the weak association and poor predictive power, it suggests that using the debt-GDP ratio, even when using data-driven methods such as a decision tree to derive thresholds, does not have strong enough predictive power to justify dramatic policy implications such as austerity cuts. Even with different sampling schemes such as emerging vs advanced economies and pre and post 2008 financial crisis, the data-driven thresholds differ substantially from Reinhart and Rogoff's 90% threshold suggesting that the relationship between the two is much weaker than previously thought. As shown in the chart above, data-driven thresholds range from approximately 16% for advanced economies to almost 48% for the post-2008 period, none of which approach the 90% threshold marked by the red dashed line. The considerable variation in thresholds across subsamples (ranging from 15% to 48%) demonstrates that there is no single stable debt threshold at which economic growth diminishes, and that any such threshold is highly sensitive to which countries and time periods are included in the analysis. This indicates that the conclusions drawn between debt and economic growth are significantly dependent on sampling schemes, pre-processing choices, and aggregation choices, raising serious questions about the robustness of debt thresholds as a basis for policy.
+
+```{python}
+data_bins = pd.cut(train_clean['debt_gdp'],
+                   bins=[0, threshold, float('inf')],
+                   labels=[f"0-{threshold:.0f}%", f"{threshold:.0f}%+"])
+
+print("RR binning:")
+print(train_clean.groupby('debt_bin')['gdp_growth'].agg(['mean','median','count']).round(2))
+
+print("\nData-driven binning:")
+print(train_clean.groupby(data_bins)['gdp_growth'].agg(['mean','median','count']).round(2))
+```
+
+Comparing RR's four-bin structure against our data-driven two-bin split reveals that the additional granularity of RR's binning adds little analytical value. Under RR's scheme, mean growth declines gradually from 4.71% in the 0-30% bin to 3.02% in the 90%+ bin there is a total decrease of 1.69 percentage points spread across four categories. Under our data-driven split at 40.1%, mean growth is 4.50% below the threshold and 3.28% above it, essentially a difference of 1.22 percentage points captured with a single split. Evidently, most of the change in economic growth in RR's binning occurs at the transition from the 0-30% bin to the 30-60% bin, not at the 90% threshold. Countries with moderate debt (30-60%) already grow considerably slower than low-debt countries, suggesting the relationship between debt and economic growth is weak and gradual. 
+
+#### **Time-Aware Cross-Validation on the Decision Tree Model:**
+
+An expanding window design within the training sample was implemented through `TimeSeriesSplit`, meaning each fold was trained on all information available up to that point before predicting the next validation period. This is because when performing supervised learning on time series data, future observations cannot be used to predict past, seen data. In particular, the sample ranges across both emerging and advanced economies, pre- and post-2008 financial crisis, and the COVID-19 pandemic of 2020. Thus, a decision tree model that performs well in one train-test split may simply reflect the conditions of that particular historical window. 
+
+```{python}
+tscv = TimeSeriesSplit(n_splits=5)
+fold_thresholds = []
+rmse_scores = []
+mae_scores = []
+r2_scores = []
+
+train_cv = train_clean.sort_values('year').reset_index(drop=True)
+X_cv = train_cv[['debt_gdp']]
+y_cv = train_cv['gdp_growth']
+
+for fold, (train_idx, val_idx) in enumerate(tscv.split(X_cv), 1):
+    X_tr = X_cv.iloc[train_idx]
+    y_tr = y_cv.iloc[train_idx]
+    X_val = X_cv.iloc[val_idx]
+    y_val = y_cv.iloc[val_idx]
+    
+    t = DecisionTreeRegressor(max_depth=1, random_state=42)
+    t.fit(X_tr, y_tr)
+    
+    y_val_pred = t.predict(X_val)
+    thresh = t.tree_.threshold[0]
+    fold_thresholds.append(thresh)
+    rmse_scores.append(np.sqrt(mean_squared_error(y_val, y_val_pred)))
+    mae_scores.append(mean_absolute_error(y_val, y_val_pred))
+    r2_scores.append(r2_score(y_val, y_val_pred))
+    
+    print(f"Fold {fold}: threshold={thresh:.1f}%  RMSE={rmse_scores[-1]:.4f}  MAE={mae_scores[-1]:.4f}  R²={r2_scores[-1]:.4f}")
+
+print(f"\nMean threshold: {np.mean(fold_thresholds):.1f}% (std={np.std(fold_thresholds):.1f}%)")
+print(f"Mean RMSE:      {np.mean(rmse_scores):.4f}")
+print(f"Mean MAE:      {np.mean(mae_scores):.4f}")
+print(f"Mean R²:        {np.mean(r2_scores):.4f}")
+print(f"RR threshold:   90.0%")
+```
+
+The cross-validation results reveal substantial variance in the data-driven threshold across different windows. Thresholds range from 10.7% in fold 3 to 136.8% in folds 1 and 2, reflecting instability in the debt-growth relationship across time. The most notable cases are folds 1 and 2, which identify 136.8% as the optimal threshold. In contrast, fold 3 identifies a threshold of just 10.7%, highlighting that in certain periods even modest debt levels are associated with lower econoic growth. The R² is negative across all five folds, confirming that the threshold model fails to outperform a naive mean prediction in every historical window examined. If the optimal threshold shifts by over 126 percentage points depending on which years are examined, no single debt level can be considered a reliable and universal conclusion, as any one threshold are dependent on the specific historical period chosen.
+
+## **Robustness Check: How Does Debt Compare with Other Predictors? A Random Forest Approach**
+
+A single decision tree, while interpretable, is vulnerable to high variance, where small changes in the training data can produce substantially different trees and therefore different threshold estimates. This instability, visible in our time-aware cross-validation results where the data-driven threshold ranged from 10.7% to 136.8% across folds, motivates a more robust modelling approach. Additionally, the negativ out-of-sample R² value of the decision tree model represents a problem of overfitting, where the model is excessively capturing random fluctuations and noise in the training set, rather than detecting the underlying relationship in the data. 
+
+We therefore employ a `RandomForest` regressor as a robustness check. A Random Forest builds multiple decision trees on bootstrap samples of the training data and averages their predictions, addressing the variance problem of individual trees through two mechanisms of bootstrap aggregation and random feature selection. Together, these mechanisms reduce correlation between trees and stabilise predictions.
+
+Critically, the random forest regressor also serves a distinct analytical purpose from the decision tree. Rather than extracting a single interpretable threshold, the random forest quantifies the relative importance of each predictor in explaining GDP growth. By including all available macroeconomic controls alongside `debt_gdp`, we can directly assess whether debt is a dominant driver of growth or whether its claimed relationship with growth is better explained by other variables.  If debt ranks poorly in feature importance relative to other macroeconomic variables, this may be evidence that the debt-growth relationship identified by Reinhart and Rogoff (2010) is not a robust feature of the data but rather it is a finding that depends critically on which variables are included in the analysis i.e. the construction and choice of the model.
+
+#### **Building the Random Forest Model:**
+
+We adopt the same train-test split and filtering to the training data as for the decision tree model, resulting in a 70/30 train-test split with 3,989 observations covering 1980-2015 and 1,730 observations covering 2016-2024. Unlike the decision tree, which uses only `debt_gdp` to produce a threshold directly comparable to RR's 90% assumption, the Random Forest uses all available features as predictors. Now, we are answering the question of how important debt is relative to other macroeconomic predictors of growth, rather than just where the data suggests the optial debt threshold lies. 
+
+As some predictors have missingness now, we must employ some form of imputation. We opt for a tree-based imputation strategy as financial variables often interact non-linearly, behave differently across regimes, and exhibit skewness and outliers. The choice of a `RandomForestRegressor` enables us to capture non-linear relationships and interactions between features during imputation. This can imrpove the accuracy of estimates compared to opting for a simple mean or median type of approach. Particularly due to the nature of missingness in the data, i.e. MAR, mean or median imputation would distort the distribution of the data, while an imputation strategy would be valid. We fit the imputer on the training set only to avoid data leakage.
+
+```{python}
+numeric_transformer = Pipeline([
+    ("imputer", IterativeImputer(
+        estimator=RandomForestRegressor(
+            n_estimators=50,
+            random_state=42
+        ),
+        random_state=42,
+        max_iter=20
+    ))
+])
+
+features = ['debt_gdp',
+       'gdp_per_capita_usd', 'inflation',
+       'current_account_gdp', 'govt_expenditure_gdp', 'govt_revenue_gdp',
+       'govt_net_lending_gdp', 'investment_gdp', 'export_growth',
+       'import_growth', 'population',
+       'debt_change', 'gfcf_gdp']
+
+X_train_rf = train_clean[features]
+y_train_rf = train_clean['gdp_growth']
+X_test_rf  = test[features]
+y_test_rf  = test['gdp_growth']
+
+X_train_rf_processed = numeric_transformer.fit_transform(X_train_rf)
+X_test_rf_processed = numeric_transformer.transform(X_test_rf)
+
+print(f"X_train_rf: {X_train_rf.shape}, y_train: {y_train_rf.shape}")
+print(f"X_test_rf:  {X_test_rf.shape},  y_test:  {y_test_rf.shape}")
+
+print(f"\nTrain period: {train_clean['year'].min()} → {train_clean['year'].max()}")
+print(f"Test period:  {test['year'].min()} → {test['year'].max()}")
+print(f"Train obs: {len(train_clean)}, Test obs: {len(test)}, Split: {len(train_clean)/(len(train_clean)+len(test)):.0%}/{len(test)/(len(train_clean)+len(test)):.0%}")
+```
+
+The Random Forest was defined with 200 estimators, which was deemed sufficient given predictive performance may plateau beyond this point at the risk of reduced interpretability and greater computational cost. Maximum tree was defined as `max_depth=None`, allowing individual trees to grow until leaves reach the minimum sample threshold, allowing the model to capture complex non-linear relationships in the data. To prevent overfitting, a minimum of 10 observations per leaf node `min_samples_leaf=5` was defined.
+
+```{python}
+rf = RandomForestRegressor(
+    n_estimators=200,
+    max_depth=None,
+    min_samples_leaf=10,
+    random_state=42
+)
+
+rf.fit(X_train_rf, y_train_rf)
+
+y_pred_rf_train = rf.predict(X_train_rf)
+y_pred_rf_test  = rf.predict(X_test_rf)
+
+print("Random Forest metrics:")
+evaluate(y_train_rf, y_pred_rf_train, "Train")
+evaluate(y_test_rf,  y_pred_rf_test,  "Test ")
+```
+
+As mentioned earlier, random forest may improve the problem of overfitting and high variance that decision trees experience. However, these results must still be interpreted with caution. Random forests can still overfit when the outcome variable is highly noisy. As established in the decision tree analysis, GDP growth exhibits substantial unexplained variance at every debt level, with no clear structural relationship between debt and growth. The train-test gap in our Random Forest results i.e. R²=0.60 on the training set versus R²=0.34 on the test set is consistent with this concern. The model appears to be capturing country-specific and period-specific patterns in the 1980–2015 training data that do not fully generalise to the 2016–2024 test period, which includes exogenous shocks such as the COVID-19 pandemic.
+
+While Random Forests are typically described as sensitive to class imbalance in classification problems, the concern remains relevant here in a regression context. The majority of country-year observations in our dataset have debt-to-GDP below 90% as demonstrated by the exploratory data analysis, meaning the forest is trained predominantly on low-debt cases. This observational imbalance may cause the model to optimise predictions for the common low-debt region at the expense of accuracy in the high-debt region. Thus, results in the 90%+ bin should therefore be interpreted with  caution.
+
+The Random Forest achieves a training R² of 0.559, explaining approximately 56% of variation in GDP growth in the training period. The training MAE of 1.92 percentage points and RMSE of 3.11 percentage points indicate reasonably precise in-sample predictions relative to typical GDP growth outcomes. However, the test R² falls to 0.272, MAE rises to 2.80 percentage points, and RMSE rises to 5.12 percentage points. The R² declining by 0.288 percentage points from training to test is consistent with the overfitting concern noted above; the model captures country-specific and period-specific patterns in the 1980–2015 training data that do not fully generalise to the 2016–2024 test period.
+
+#### **Evaluation and Interpretations:**
+
+```{python}
+# feature importance plot
+importance_df = pd.DataFrame({
+    'Feature': features,
+    'Importance': rf.feature_importances_
+}).sort_values('Importance', ascending=True)
+
+fig, axes = plt.subplots(1, 2, figsize=(18, 6))
+
+axes[0].barh(importance_df['Feature'], importance_df['Importance'], color='steelblue')
+axes[0].set_xlabel('Feature Importance')
+axes[0].set_title('RF Feature Importance — where does debt rank?')
+
+# actual vs. predicted plot
+axes[1].scatter(y_test, y_pred_rf_test, alpha=0.3, color='steelblue')
+axes[1].axline((0, 0), slope=1, color='red', linestyle='--', label='Perfect prediction')
+axes[1].set_xlabel('Actual GDP Growth')
+axes[1].set_ylabel('Predicted GDP Growth')
+axes[1].set_title('RF: Actual vs Predicted (Test Set)')
+axes[1].legend()
+
+plt.tight_layout()
+plt.show()
+```
+
+The feature importance plot reveals that the trade variables i.e. import growth and export growth (both approximately above 0.20) are by far the strongest predictors of GDP growth in the model, followed by investment as a share of GDP (<0.20). These three features alone account for the majority of the model's predictive signal, which is economically intuitive given that trade and investment are direct components of GDP. Current account balance, GDP per capita, and government expenditure contribute moderately, while the debt-gdp ratio ranks near the bottom of the feature set with an importance score of approximately less than 0.05 which is roughly similar to inflation and population feature importance. Thus, substantively, debt/GDP is a relatively weak predictor of economic growth when compared against other macroeconomic variables. This supports the earlier single-feature decision tree result and challenges the notion that debt levels are a primary driver of growth outcomes, suggesting instead that trade dynamics and investment are far more significant in this dataset.
+
+The actual versus predicted plot for the Random Forest model on the test set reveals that points clustering relatively close to the perfect prediction line in the mid-range of predicted GDP growth suggest the model performs adequately for typical growth observations. However, the model systematically underestimates extreme values, large positive growth episodes (actual growth above 20%) are consistently predicted far below their true values. The considerable scatter around the perfect prediction line, particularly at the extremes, confirms the test R² result and suggests the model struggles to capture the full volatility of GDP growth, which is economically unsurprising given that episodes of extreme growth are often driven by financial and economic shocks that are difficult to perfectly predict from macroeconomic data alone.
+
+## **Aggregation Choices**
+
+```{python}
+plt.scatter(merged["debt_gdp"], merged["gdp_growth"], alpha=0.15, s=8)
+sm = lowess(merged["gdp_growth"], merged["debt_gdp"], frac=0.3)
+plt.plot(sm[:, 0], sm[:, 1], color="red", lw=2)
+plt.axvline(90, ls="--", color="black")
+plt.xlabel("Debt / GDP (%)"); plt.ylabel("Growth (%)")
+plt.show()
+```
+
+LOWESS curve shows no sharp kink at 90%, already disowning RR hypothesis.
+
+Let's build parallel weight vectors, all of length n, each normalised so they sum to n.
+
+`country_year`: every row gets weight 1. This is the HAP critique's preferred scheme - every year of experience counts equally. A country with 40 high-debt years contributes 40 times more information than one with 1 high-debt year: i.e. more data is more evidence.
+
+`country_avg`: weight with 1/nᵢ where nᵢ is the count of observations from country i. This makes all observations from any country sum to a constant — every country contributes the same total weight to the fit, regardless of how long it appears in the panel. This is the RR scheme. The philosophical justification is "treat each country as one unit of evidence"; the criticism is that it gives a single year of New Zealand high debt the same influence as 19 years of UK high debt, which conflates one data point with 19.
+
+```{python}
+def build_weights(sub):
+    n = len(sub)
+    w = {}
+    w["country_year"] = np.ones(n)
+    counts = sub["Country"].map(sub["Country"].value_counts()).values
+
+    w["country_avg"] = (1 / counts) * n / (1 / counts).sum()
+    gdp = sub["population"].fillna(1) * sub["gdp_per_capita_usd"].fillna(1)
+    
+    return w
+```
+
+Apply the weights to our dataset.
+
+```{python}
+def weighted_mean(y, w):
+    return np.average(y, weights=w)
+
+weights = build_weights(merged)
+for bin_name in ["0-30%", "30-60%", "60-90%", "90%+"]:
+    mask = (merged["debt_bin"] == bin_name).values
+    row = {scheme: round(weighted_mean(merged["gdp_growth"][mask], w[mask]), 2)
+           for scheme, w in weights.items()}
+    print(bin_name, row)
+```
+
+Fit GAM, ideal for identifying non-linear relationship. Regularised by lam=10 to prevent overfitting.
+
+```{python}
+X = merged[["debt_gdp"]].values
+y = merged["gdp_growth"].values
+weights = build_weights(merged)
+XX = np.linspace(0, 150, 200).reshape(-1, 1)
+
+for scheme, w in weights.items():
+    gam = LinearGAM(s(0, n_splines=20, lam=10)).fit(X, y, weights=w)
+    curve = gam.partial_dependence(term=0, X=XX) + gam.coef_[-1]
+    plt.plot(XX[:, 0], curve, lw=2, label=scheme)
+
+plt.axvline(90, ls="--", color="black")
+plt.xlabel("Debt / GDP (%)"); plt.ylabel("Fitted growth (%)")
+plt.legend(); plt.show()
+```
+
+The two GAM curves shows that growth declines smoothly and monotonically with debt, with no discontinuity at 90%, and the choice between country-year and country-average aggregation barely matters, and both parts contradict RR research design. Overal - curves are nearly identical up to 80%, and only diverge modestly, which shows that RR - HAP aggregation methodology gap doesn't replicate in our dataset. We can perhaps attribute the outlierss of high-debt sample.
+
+## **Clustering High-Debt Regimes**
+
+The earlier parts of the report already show that the debt-growth pattern changes once the sample is split by income group, period, and data restrictions. This section takes the next step and asks a slightly different question: inside the high-debt sample itself, are all observations really comparable?
+
+That question matters because the main result of the project is about aggregation. If episodes with similarly high debt ratios sit in very different macroeconomic settings, then a pooled average for a high-debt bin will mix together cases that do not belong to the same environment. In that situation, the apparent threshold effect is partly a composition effect.
+
+The aim here is therefore modest and descriptive. The exercise is not trying to replace the earlier threshold analysis with a new machine-learning claim. It is asking whether the high-debt sample sorts into a small number of recurring macro-fiscal patterns, and whether those patterns help explain why the pooled relationship is unstable.
+
+Three choices follow from that aim. The clustering is built on sustained high-debt episodes rather than single country-years. GDP growth is left out of the feature set and used only afterwards when interpreting the groups. The features themselves are chosen to match the rest of the report: debt dynamics, inflation, fiscal stance, external balance, investment, and development level.
+
+```{python}
+df = merged.sort_values(["ISO", "year"]).reset_index(drop=True)
+df["log_gdp_pc"] = np.log1p(df["gdp_per_capita_usd"])
+
+display(df.head())
+print(f"Rows: {len(df):,}")
+print(f"Countries: {df['ISO'].nunique():,}")
+print(f"Years: {df['year'].min()} to {df['year'].max()}")
+```
+
+### **Design Choices:**
+
+The unit of analysis is the first important decision. Clustering raw country-year observations would make it too easy for the algorithm to latch onto one-off crisis years or short-lived shocks. Using contiguous high-debt episodes gives each observation a more coherent economic meaning and keeps the focus on sustained debt regimes rather than temporary fluctuations.
+
+An episode is defined as at least three consecutive years with debt above 60% of GDP. The 60% rule is deliberate. It keeps the attention on materially high-debt cases, but it does not turn the whole exercise into another search for a special 90% cutoff. That question has already been handled elsewhere in the report.
+
+The feature set is also chosen with the earlier sections in mind. GDP growth is excluded because it is the outcome used later to compare the regimes. The median debt ratio is excluded as well. Once the sample is already restricted to high-debt episodes, including debt level in the clustering step mostly sorts observations by how far they sit above the threshold, which would pull this section back toward the debt-bin analysis. The features instead describe the macroeconomic setting around each episode: debt dynamics, inflation, the current account, the fiscal position, investment, and income level.
+
+The final preprocessing step is there to keep the partition sensible. A handful of crisis episodes are genuinely extreme, especially on inflation and debt volatility. Without any adjustment, those cases can dominate the distance metric and produce an outlier cluster that says very little about the rest of the sample. Compressing the most skewed variables and winsorising the inputs leaves those episodes in the data, but stops them from deciding the entire classification.
+
+```{python}
+def mode_or_first(series: pd.Series):
+    mode = series.mode(dropna=True)
+    if not mode.empty:
+        return mode.iloc[0]
+    return series.dropna().iloc[0] if series.dropna().shape[0] else np.nan
+
+
+def safe_log_median(series: pd.Series):
+    cleaned = series.dropna()
+    if cleaned.empty:
+        return np.nan
+    return np.log1p(cleaned).median()
+
+
+def build_high_debt_episodes(data: pd.DataFrame, debt_threshold: float = 60, min_years: int = 3):
+    working = data.dropna(subset=["ISO", "Country", "year", "debt_gdp"]).copy()
+    working = working.sort_values(["ISO", "year"]).reset_index(drop=True)
+
+    working["high_debt"] = working["debt_gdp"] >= debt_threshold
+    working["year_gap"] = working.groupby("ISO")["year"].diff().fillna(1)
+    working["state_change"] = working.groupby("ISO")["high_debt"].transform(lambda s: s.ne(s.shift()))
+    working["new_block"] = working["year_gap"].ne(1) | working["state_change"]
+    working["block_id"] = working["new_block"].groupby(working["ISO"]).cumsum()
+
+    high_debt = working[working["high_debt"]].copy()
+    high_debt["episode_id"] = high_debt["ISO"].astype(str) + "_" + high_debt["block_id"].astype(str)
+
+    episode_lengths = high_debt.groupby("episode_id").size()
+    valid_ids = episode_lengths[episode_lengths >= min_years].index
+    return working, high_debt[high_debt["episode_id"].isin(valid_ids)].copy()
+
+
+def build_episode_profiles(high_debt: pd.DataFrame):
+    return (
+        high_debt.groupby("episode_id")
+        .agg(
+            Country=("Country", "first"),
+            ISO=("ISO", "first"),
+            start_year=("year", "min"),
+            end_year=("year", "max"),
+            n_years=("year", "size"),
+            income_group=("income_group", mode_or_first),
+            debt_gdp_median=("debt_gdp", "median"),
+            debt_change_median=("debt_change", "median"),
+            debt_change_sd=("debt_change", "std"),
+            inflation_median=("inflation", "median"),
+            current_account_median=("current_account_gdp", "median"),
+            net_lending_median=("govt_net_lending_gdp", "median"),
+            gfcf_median=("gfcf_gdp", "median"),
+            log_gdp_pc_median=("gdp_per_capita_usd", safe_log_median),
+            growth_mean=("gdp_growth", "mean"),
+            growth_median=("gdp_growth", "median"),
+            share_post_2008=("year", lambda s: np.mean(s >= 2008)),
+            share_90_plus=("debt_gdp", lambda s: np.mean(s >= 90)),
+        )
+        .reset_index()
+    )
+
+
+analysis_df, high_debt_years = build_high_debt_episodes(df, debt_threshold=60, min_years=3)
+episode_profiles = build_episode_profiles(high_debt_years)
+
+cluster_feature_cols = [
+    "debt_change_median",
+    "debt_change_sd",
+    "inflation_median",
+    "current_account_median",
+    "net_lending_median",
+    "gfcf_median",
+    "log_gdp_pc_median",
+]
+
+feature_labels = {
+    "debt_change_median": "Median debt change",
+    "debt_change_sd": "Debt-change volatility",
+    "inflation_median": "Median inflation",
+    "current_account_median": "Current account balance",
+    "net_lending_median": "Government net lending",
+    "gfcf_median": "GFCF share",
+    "log_gdp_pc_median": "Log GDP per capita",
+}
+
+feature_missingness = (
+    episode_profiles[cluster_feature_cols]
+    .isna()
+    .mean()
+    .sort_values(ascending=False)
+    .rename("missing_share")
+    .round(3)
+)
+
+print(f"High-debt country-years retained: {len(high_debt_years):,}")
+print(f"Episodes retained: {len(episode_profiles):,}")
+print(f"Countries represented: {episode_profiles['ISO'].nunique():,}")
+print("Missingness across clustering features")
+display(feature_missingness.to_frame().T)
+
+display(
+    episode_profiles[
+        [
+            "episode_id",
+            "Country",
+            "start_year",
+            "end_year",
+            "n_years",
+            "income_group",
+            "debt_gdp_median",
+        ]
+        + cluster_feature_cols
+    ].head()
+)
+```
+
+### **Choosing the Number of Clusters:**
+
+The choice of k is not made mechanically. In this dataset the best silhouette score comes from a two-cluster split, but that split is too blunt for the purpose of the section: it mostly peels off the most stressed episodes and leaves the rest in one broad residual group.
+
+The final choice therefore combines three checks. The first is statistical separation, using the silhouette score and the Calinski-Harabasz index. The second is whether cluster sizes remain large enough to interpret. The third is whether the resulting partition says something economically useful. A good solution here should separate the data without collapsing into a pure outlier-versus-everyone-else story.
+
+```{python}
+imputer = SimpleImputer(strategy="median")
+scaler = StandardScaler()
+
+
+def prepare_cluster_matrix(profile_df: pd.DataFrame, feature_cols):
+    model_df = profile_df[feature_cols].copy()
+
+    # Inflation and debt volatility are the two variables most likely to be dominated by crisis outliers.
+    model_df["inflation_median"] = np.sign(model_df["inflation_median"]) * np.log1p(
+        np.abs(model_df["inflation_median"])
+    )
+    model_df["debt_change_sd"] = np.log1p(model_df["debt_change_sd"].clip(lower=0))
+
+    lower = model_df.quantile(0.025)
+    upper = model_df.quantile(0.975)
+    model_df = model_df.clip(lower=lower, upper=upper, axis=1)
+
+    # After aggregating to episodes, remaining gaps are limited and are handled with median imputation.
+    scaled_matrix = scaler.fit_transform(imputer.fit_transform(model_df))
+    return model_df, scaled_matrix
+
+
+X_model, X_scaled = prepare_cluster_matrix(episode_profiles, cluster_feature_cols)
+
+selection_rows = []
+candidate_labels = {}
+for k in range(2, 7):
+    km = KMeans(n_clusters=k, random_state=42, n_init=50)
+    labels = km.fit_predict(X_scaled)
+    candidate_labels[k] = labels
+    cluster_sizes = pd.Series(labels).value_counts()
+    selection_rows.append(
+        {
+            "k": k,
+            "silhouette": silhouette_score(X_scaled, labels),
+            "calinski_harabasz": calinski_harabasz_score(X_scaled, labels),
+            "smallest_cluster": int(cluster_sizes.min()),
+            "largest_cluster": int(cluster_sizes.max()),
+        }
+    )
+
+selection_table = pd.DataFrame(selection_rows).sort_values("k").reset_index(drop=True)
+metric_best_k = int(selection_table.loc[selection_table["silhouette"].idxmax(), "k"])
+final_k = 3
+
+print(f"Metric-maximising k by silhouette: {metric_best_k}")
+print(
+    "The final specification uses k=3. The two-cluster split is cleaner on the metrics, "
+    "but it mainly separates the most stressed episodes from the rest. Three clusters keep "
+    "the groups large enough to read and make the middle of the sample much more informative."
+)
+display(selection_table)
+
+fig, axes = plt.subplots(1, 3, figsize=(16, 4))
+sns.lineplot(data=selection_table, x="k", y="silhouette", marker="o", ax=axes[0], color="steelblue")
+sns.lineplot(
+    data=selection_table,
+    x="k",
+    y="calinski_harabasz",
+    marker="o",
+    ax=axes[1],
+    color="coral",
+)
+sns.barplot(data=selection_table, x="k", y="smallest_cluster", ax=axes[2], color="slategray")
+axes[0].set_title("Silhouette score")
+axes[1].set_title("Calinski-Harabasz index")
+axes[2].set_title("Smallest cluster size")
+plt.tight_layout()
+plt.show()
+
+ward_linkage = linkage(X_scaled, method="ward")
+plt.figure(figsize=(12, 4))
+dendrogram(ward_linkage, no_labels=True, color_threshold=None)
+plt.title("Ward dendrogram for high-debt episode profiles")
+plt.xlabel("Episode")
+plt.ylabel("Distance")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+candidate_comparison_rows = []
+for k in [2, 3, 4]:
+    temp = episode_profiles.copy()
+    temp["candidate_cluster"] = candidate_labels[k]
+    summary = (
+        temp.groupby("candidate_cluster")
+        .agg(
+            episodes=("episode_id", "count"),
+            debt_gdp_median=("debt_gdp_median", "median"),
+            growth_mean=("growth_mean", "mean"),
+            advanced_share=("income_group", lambda s: np.mean(s == "Advanced")),
+            post_2008_share=("share_post_2008", "mean"),
+            ninety_plus_share=("share_90_plus", "mean"),
+        )
+        .reset_index()
+    )
+    summary["k"] = k
+    candidate_comparison_rows.append(summary)
+
+candidate_comparison = pd.concat(candidate_comparison_rows, ignore_index=True).round(3)
+display(candidate_comparison.sort_values(["k", "candidate_cluster"]))
+```
+
+```{python}
+kmeans = KMeans(n_clusters=final_k, random_state=42, n_init=50)
+ward = AgglomerativeClustering(n_clusters=final_k, linkage="ward")
+
+episode_profiles["cluster"] = kmeans.fit_predict(X_scaled)
+episode_profiles["cluster_ward"] = ward.fit_predict(X_scaled)
+
+cluster_traits = (
+    episode_profiles.groupby("cluster")
+    .agg(
+        advanced_share=("income_group", lambda s: np.mean(s == "Advanced")),
+        post_2008_share=("share_post_2008", "mean"),
+        inflation_median=("inflation_median", "median"),
+    )
+    .round(3)
+)
+
+higher_income_cluster = int(cluster_traits["advanced_share"].idxmax())
+remaining_clusters = [idx for idx in cluster_traits.index if idx != higher_income_cluster]
+post_2008_cluster = int(cluster_traits.loc[remaining_clusters, "post_2008_share"].idxmax())
+stress_cluster = [
+    idx for idx in cluster_traits.index if idx not in {higher_income_cluster, post_2008_cluster}
+][0]
+
+# The labels are assigned after estimation so that the names describe the observed profiles.
+cluster_name_map = {
+    higher_income_cluster: "Higher-income regime",
+    post_2008_cluster: "Post-2008 deficit regime",
+    stress_cluster: "Inflation-stress regime",
+}
+cluster_order = [
+    "Higher-income regime",
+    "Post-2008 deficit regime",
+    "Inflation-stress regime",
+]
+
+episode_profiles["cluster_name"] = episode_profiles["cluster"].map(cluster_name_map)
+
+agreement = adjusted_rand_score(episode_profiles["cluster"], episode_profiles["cluster_ward"])
+print(f"Agreement between k-means and Ward clustering (ARI): {agreement:.3f}")
+display(cluster_traits.rename(index=cluster_name_map).loc[cluster_order])
+
+pca = PCA(n_components=2)
+pca_scores = pca.fit_transform(X_scaled)
+episode_profiles["pc1"] = pca_scores[:, 0]
+episode_profiles["pc2"] = pca_scores[:, 1]
+
+fig, ax = plt.subplots(figsize=(10, 7))
+sns.scatterplot(
+    data=episode_profiles,
+    x="pc1",
+    y="pc2",
+    hue="cluster_name",
+    hue_order=cluster_order,
+    style="income_group",
+    s=110,
+    ax=ax,
+)
+ax.set_title("High-debt episodes in PCA space")
+ax.set_xlabel(f"PC1 ({pca.explained_variance_ratio_[0]:.1%} of variance)")
+ax.set_ylabel(f"PC2 ({pca.explained_variance_ratio_[1]:.1%} of variance)")
+ax.legend(loc="upper left", bbox_to_anchor=(1.02, 1), borderaxespad=0)
+plt.tight_layout()
+plt.show()
+
+centroids = pd.DataFrame(
+    kmeans.cluster_centers_,
+    columns=[feature_labels[col] for col in cluster_feature_cols],
+    index=[cluster_name_map[i] for i in range(final_k)],
+).loc[cluster_order]
+
+plt.figure(figsize=(11, 5))
+sns.heatmap(centroids, cmap="vlag", center=0, annot=True, fmt=".2f")
+plt.title("Standardised cluster centroids")
+plt.tight_layout()
+plt.show()
+```
+
+### **Reading the Clusters:**
+
+At this point the question is straightforward. Do the clusters line up with meaningful differences in inflation, fiscal balance, the current account, investment, and growth, or are they just a renamed version of the earlier sample splits?
+
+Some overlap with the earlier partitions is normal. The important thing is whether the match is partial rather than one-for-one. If a regime cuts across income groups and debt bins while still showing a distinct macro-fiscal profile, then the clustering is adding something useful rather than repeating what is already in the report.
+
+```{python}
+episode_profiles["period_profile"] = pd.cut(
+    episode_profiles["share_post_2008"],
+    bins=[-0.01, 0.25, 0.75, 1.01],
+    labels=["Mostly pre-2008", "Mixed", "Mostly post-2008"],
+)
+
+episode_profiles["threshold_profile"] = pd.cut(
+    episode_profiles["share_90_plus"],
+    bins=[-0.01, 0.25, 0.75, 1.01],
+    labels=["Mostly 60-90", "Mixed", "Mostly 90+"],
+)
+
+cluster_summary = (
+    episode_profiles.groupby("cluster_name")
+    .agg(
+        episodes=("episode_id", "count"),
+        countries=("ISO", "nunique"),
+        median_years=("n_years", "median"),
+        debt_gdp_median=("debt_gdp_median", "median"),
+        debt_change_sd=("debt_change_sd", "median"),
+        inflation_median=("inflation_median", "median"),
+        current_account_median=("current_account_median", "median"),
+        net_lending_median=("net_lending_median", "median"),
+        gfcf_median=("gfcf_median", "median"),
+        growth_mean=("growth_mean", "mean"),
+        growth_median=("growth_median", "median"),
+        advanced_share=("income_group", lambda s: np.mean(s == "Advanced")),
+        post_2008_share=("share_post_2008", "mean"),
+        ninety_plus_share=("share_90_plus", "mean"),
+    )
+    .round(3)
+    .loc[cluster_order]
+)
+
+display(cluster_summary)
+
+income_overlap = pd.crosstab(
+    episode_profiles["cluster_name"],
+    episode_profiles["income_group"],
+    normalize="index",
+).round(3).loc[cluster_order]
+
+period_overlap = pd.crosstab(
+    episode_profiles["cluster_name"],
+    episode_profiles["period_profile"],
+    normalize="index",
+).round(3).loc[cluster_order]
+
+threshold_overlap = pd.crosstab(
+    episode_profiles["cluster_name"],
+    episode_profiles["threshold_profile"],
+    normalize="index",
+).round(3).loc[cluster_order]
+
+fig, axes = plt.subplots(1, 3, figsize=(18, 5))
+heatmap_specs = [
+    (income_overlap, "Cluster by income group", "Blues"),
+    (period_overlap, "Cluster by period profile", "Greens"),
+    (threshold_overlap, "Cluster by debt intensity", "Oranges"),
+]
+
+for ax, (table, title, cmap) in zip(axes, heatmap_specs):
+    sns.heatmap(table, annot=True, fmt=".2f", cmap=cmap, ax=ax, cbar=True)
+    ax.set_title(title)
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+    ax.set_xticklabels(ax.get_xticklabels(), rotation=35, ha="right")
+    ax.set_yticklabels(ax.get_yticklabels(), rotation=0)
+
+plt.tight_layout()
+plt.show()
+
+print("Income-group overlap")
+display(income_overlap)
+print("Period overlap")
+display(period_overlap)
+print("Debt-intensity overlap")
+display(threshold_overlap)
+```
+
+### **Final Interpretation:**
+
+This section is useful because it sharpens a point that the earlier analysis already hinted at. High-debt observations do not sit in one common macroeconomic environment. The higher-income regime is relatively stable, with lower inflation and lower debt volatility. The post-2008 deficit regime is marked more by weak fiscal and external balances than by exceptionally high debt on its own. The inflation-stress regime is the most volatile of the three and also has the lowest investment share, which ties it back to the GFCF results rather than leaving the clustering section on its own.
+
+That matters for the report's main argument. A common debt threshold does not imply a common setting. Episodes can occupy similar debt ranges while differing sharply in inflation, fiscal strain, external balance, and investment conditions. Once those cases are pooled together, the average debt-growth relationship is no longer describing one environment. It is averaging across several.
+
+The overlap tables point in the same direction. The three regimes are related to the earlier income-group and period splits, but they do not collapse into them. That is the value of this extension. It shows that the heterogeneity identified earlier is not only coming from researcher-chosen partitions. It is already present in the data.
+
+Overall, the clustering results strengthen the central claim of the report. The weakness of a universal threshold story is not only about where the cutoff is placed. It is also about the fact that the high-debt sample contains different macro-fiscal environments that should not be treated as interchangeable.
+
+## **Discussion**
+
+When you look for a pattern, more often than not you will find one. This is what appears to have happened with Reinhart and Rogoff (2010), as they made non-standard modelling choices, that, whether on purpose or not, led to a result that isn't genuinely supported by the data. Having employed double machine learning on various samples and weighting schemes, we were able to determine every kind of relationship one could possibly expect to find - statistically insignificant, statistically significant, positive, negative, and any combination thereof. This demonstrates the key criticism made by Herndon, Ash and Pollin (2014) - if you make more robust modelling choices, often the relationship you thought you saw melts away.
+
+Of course, double machine learning does not specifically test for a threshold effect, which is why we employed a decision tree model fitted exclusively on **central government debt as a percentage of GDP**, to see if this could find some evidence to support Reinhart and Rogoff's (2010) claim. This found the optimal threshold at around 40%, at which point the model did begin predicting lower **GDP growth**, however it had a negative out-of-sample R-squared. This suggested that no genuine threshold existed on the data, as supported by Égert (2015). 
+
+We then used a random forest model with a larger feature set to determine if aggregation could help determine a relationship between debt and economic growth, however the model's feature important ranking placed `debt_gdp` near the bottom, suggesting it could not find even a significant non-linear relationship with **GDP growth**.
+
+We then use KMeans clustering to determine how debt and growth cluster together. We discovered that, within the high-debt group, (defined as episodes of at least three consecutive years above 60% debt-to-GDP), three distinct macro-fiscal regimes emerge: a higher-income regime with stable inflation and slow debt accumulation, a post-2008 deficit regime marked by weak fiscal and external balances, and an inflation-stress regime characterised by high macroeconomic volatility and low investment. These regimes overlap with but do not collapse into the conventional sample restrictions (income group, pre- or post-2008) that we and other researchers have used. This means that when high-debt observations are pooled together - as they are in any binning, averaging, or weighting scheme - the resulting "average debt-growth relationship" is not describing a single economic environment but several. The methodological fragility documented across our other analyses is therefore not a quirk of any one method; it reflects the fact that the underlying population being aggregated is genuinely heterogeneous on dimensions that matter for growth.
+
+All methods used converged on one rather uncomfortable truth - the relationship between debt and growth is what you make of it; by selecting weighting, aggregation, and sampling methods carefully you can curate results to support any relationship, but if you analyse the data carefully, there is a lack of evidence that any economically meaningful relationship exclusively between debt and GDP arise. 
+
+We must, however, discuss the limitations of our work.
+
+Most importantly, none of the estimates we produce are identified causal effects. Our feature set is incomplete - we have not controlled for institutional quality, lagged macroeconomic conditions, financial-market variables, or other plausible confounders. A fully causal analysis would require an exhaustive set of confounders that we do not have and that no institution could ever hope to have. The estimates are also vulnerable to reverse causality; governments do not select their debt levels at random, and Keynesian fiscal stimulus during downturns can simultaneously produce both rising debt and recovering growth, particularly in the post-2008 period where some of our weighted estimates lean positive.
+
+Our threshold tests are also narrower in scope than the full set of claims that have been built on Reinhart and Rogoff (2010). The decision tree we fit tests whether a single binary threshold in **central government debt as a percentage of GDP** predicts **GDP growth**; we do not formally test lagged thresholds (whether last year's debt level predicts this year's growth), sustained thresholds (whether being above some debt level for several consecutive years matters more than a one-off crossing), threshold interactions with income group or time period, or piecewise schemes with multiple breakpoints. Our DML and random forest analyses indirectly probe some of these alternative framings, but a researcher who insisted that "the real R&R claim is about [variant X]" could fairly note that no single part of our analysis directly tests variant X. Our overall conclusion is therefore best read as evidence against the unconditional single-threshold framing, which is the version most commonly invoked in policy contexts such as Ryan (2012)'s *The Path to Prosperity*. Future work could productively extend this analysis to other relationship patterns including an expanded control feature set or filling in missing data with other sources where possible instead of imputation.
+
+
+# **Conclusion**
+
+The actual research question of this paper was never really about Reinhart and Rogoff specifically; it was about whether the kinds of analytical choices economists routinely make - how to aggregate observations, which countries and years to include, how to weight different observations against each other - can on their own shape the conclusions of a study. Our answer is that they can, and quite dramatically so. Across the methods we applied, varying any single one of these three axes was sufficient to produce estimates that differed in magnitude, in statistical significance, and in several cases in the *direction* of the relationship between debt and growth. No single combination of choices was more empirically justified than any other, which is to say that no single headline number from this kind of analysis can really be defended as *the* result.
+
+The three axes work in different ways. **Aggregation** is about what observations get pooled together; our clustering analysis showed that the high-debt category that economists routinely treat as one population actually contains three substantively different macro-fiscal regimes, which means any averaging across this category is averaging across non-comparable environments. **Sampling** is about which countries and years get included in the first place; our cross-sample DML produced positive point estimates on three samples and negative point estimates on two, with the difference between samples often larger than the magnitudes of the estimates themselves. **Weighting** is about which observations carry more influence than others; our weighted DML produced three statistically significant cells, all of them from GDP-weighting, and these significant cells disagreed among themselves on the direction of the effect.
+
+The deeper point this all suggests is that the debate over Reinhart and Rogoff has perhaps been framed wrongly. The literature, including the famous critique by Herndon, Ash and Pollin (2014), has largely treated this as a question of which *specific* analytical choices were the correct ones to make. Our results suggest that the real problem is that no specific choice is correct, because the underlying observations are not the kind of homogeneous population that most analysis implicitly assumes them to be. The clustering finding makes this clear; even within the high-debt subset itself, observations come from three different economic environments that are not directly comparable.
+
+This has two key implications. The first is for the academic literature; another application of another statistical method to the same cross-country panel data is unlikely to settle this question, because the limitations are *structural* rather than methodological. The second is for policy; headline numbers derived from this kind of analysis - including Reinhart and Rogoff's (2010) 90% debt theshold, the Ryan (2012) *Path to Prosperity* invocation of that threshold, and any specific point estimate from our own paper - really cannot bear the weight of austerity-justifying or stimulus-justifying policy decisions. Real evidence of a causal effect of debt on growth would likely require a mix of decades more reliable and complete data and multiple natural experiments. That is, if such a relationship actually exists.
+
+## **Statement on AI Tools**
+
+Anthropic's Claude Opus 4.7 model was used to find sources, though each source was independently verified for existence, name, date, author(s), availability and relevance.
+
+Anthropic's Claude Opus 4.7 model as used to help create graphs and tables in the DML section.
+
+Anthropic's Claude Sonnet 4.6 model was used to aid in debugging code when errors arose. 
+
+## **Bibliography**
+
+Borwein, J. and Bailey, D.H. (2013) The Reinhart-Rogoff error – or how not to Excel at economics, *The Conversation*, 22 April. Available at: https://theconversation.com/the-reinhart-rogoff-error-or-how-not-to-excel-at-economics-13646 (Accessed: 12 May 2026).
+
+Durlauf, S.N., and Johnson, P.A. (1995). Multiple Regimes and Cross-Country Growth Behaviour. *Journal of Applied Econometrics*, 10(4), pp.365–384. doi: http://www.jstor.org/stable/2285053
+
+Égert, B. (2015). The 90% public debt threshold: the rise and fall of a stylized fact. *Applied Economics*, 47(34–35), 3756–3770. doi: https://doi.org/10.1080/00036846.2015.1021463
+
+Herndon, T., Ash, M. and Pollin, R. (2014) Does high public debt consistently stifle economic growth? A critique of Reinhart and Rogoff, *Cambridge Journal of Economics*, 38(2), pp. 257–279.
+
+Islam, A.M. and Nguyen, H. (2024). Distributional crowding out effects of public debt on private investment in developing economies. *World Bank*.
+
+Rafie, F. E., & Lekhal, M. (2024). Public external debt sustainability assessment: towards a machine learning based approach. *Cogent Economics & Finance*, 12(1). doi: https://doi.org/10.1080/23322039.2024.2429770
+
+Reinhart, C.M. and Rogoff, K.S. (2010) Growth in a time of debt, *American Economic Review*, 100(2), pp. 573–578.
+
+Rogoff, K. (2013). *Reinhart and Rogoff: Responding to Our Critics | Kenneth Rogoff*. Harvard.edu. Available at: https://rogoff.scholars.harvard.edu/publications/reinhart-and-rogoff-responding-our-critics
+
+Ryan, P. (2012) *The Path to Prosperity: A Blueprint for American Renewal*. Washington, DC: House Budget Committee. Available at: https://web.archive.org/web/20170607043307/http://budget.house.gov/uploadedfiles/pathtoprosperity2013.pdf (Accessed: 12 May 2026).<sup>(1)</sup>
+
+Varian, H.R. (2014). Big Data: New Tricks for Econometrics. *Journal of Economic Perspectives*, 28(2), pp. 3–28. doi: 10.1257/jep.28.2.3
+
+<sup>(1)</sup> Wayback Machine was used to access the original file upload for Ryan (2012) as cited in Herndon, Ash and Pollin (2014).
+
