@@ -21,10 +21,13 @@ group-projects-aggregator-1/
 ├── analysis.ipynb
 ├── analysis.qmd
 ├── analysis.html
+├── analysis_self_rendered.html
 ├── preprocessing_eda_sampling_avinash.ipynb
 └── .gitignore
 ```
-`analysis.ipynb` is the notebook of final analysis which is rendered to `analysis.html`. `preprocessing_eda_sampling_avinash.ipynb` represents the working file where our commits history can be found. Rerun the code in `analysis.ipynb`. 
+
+Our final HTML submission file is `analysis_self_rendered.html`, as this is the self-contained version. `analysis.html` is the not self-contained html version.
+`analysis.ipynb` is the notebook of final analysis which is rendered to `analysis_self_rendered.html`. `preprocessing_eda_sampling_avinash.ipynb` represents the working file where our commits history can be found. Rerun the code in `analysis.ipynb`. 
 
 All data necessary to reproduce the analysis can be found in the `/data` folder with no action needed. Prior to reproducing the code in `analysis.ipynb`, ensure that all libraries required are installed prior to running the code. Now you are ready to reproduce the code in this notebook. 
 
