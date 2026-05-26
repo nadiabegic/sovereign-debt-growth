@@ -5,7 +5,7 @@
 
 ***Group 2:** Sovereign debt, growth, and the perils of aggregation.*
 
-***Candidate Numbers:** 59136, 59357, 69464, X, X*
+***Candidate Numbers:** 59136, 59357, 69464, 74383, X*
 
 This report aimed to answer the following research question:  
 > What conclusions about the relationship between public debt and economic growth depend on aggregation choices, sample restrictions, and weighting schemes?
