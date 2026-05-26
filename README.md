@@ -21,8 +21,10 @@ group-projects-aggregator-1/
 ├── analysis.ipynb
 ├── analysis.qmd
 ├── analysis.html
+├── preprocessing_eda_sampling_avinash.ipynb
 └── .gitignore
 ```
+`analysis.ipynb` is the notebook of final analysis which is rendered to `analysis.html`. `preprocessing_eda_sampling_avinash.ipynb` represents the working file where our commits history can be found. Rerun the code in `analysis.ipynb`. 
 
 All data necessary to reproduce the analysis can be found in the `/data` folder with no action needed. Prior to reproducing the code in `analysis.ipynb`, ensure that all libraries required are installed prior to running the code. Now you are ready to reproduce the code in this notebook. 
 
