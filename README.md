@@ -21,9 +21,8 @@ group-projects-aggregator-1/
 ├── analysis.ipynb
 ├── analysis.qmd
 ├── analysis.html
-├── requirements.txt
 └── .gitignore
 ```
 
-All data necessary to reproduce the analysis can be found in the `/data` folder with no action needed. Prior to reproducing the code in `analysis.ipynb`, install the required packages by running `pip install -r requirements.txt` in your terminal. Now you are ready to reproduce the code in this notebook. 
+All data necessary to reproduce the analysis can be found in the `/data` folder with no action needed. Prior to reproducing the code in `analysis.ipynb`, ensure that all libraries required are installed prior to running the code. Now you are ready to reproduce the code in this notebook. 
 
